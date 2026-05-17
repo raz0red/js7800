@@ -54,6 +54,7 @@ var CARTRIDGE_TYPE_SOUPER  = 8;             /* Used by "Rikki & Vikki" */
 var CARTRIDGE_CONTROLLER_NONE = 0;
 var CARTRIDGE_CONTROLLER_JOYSTICK = 1;
 var CARTRIDGE_CONTROLLER_LIGHTGUN = 2;
+var CARTRIDGE_CONTROLLER_KEYPORTARI = 3;
 var CARTRIDGE_SOUPER_BANK_SEL = 0x8000;
 var CARTRIDGE_SOUPER_CHR_A_SEL = 0x8001;
 var CARTRIDGE_SOUPER_CHR_B_SEL = 0x8002;
@@ -1057,6 +1058,10 @@ function IsLightGunEnabled() {
   return cartridge_controller[0] == CARTRIDGE_CONTROLLER_LIGHTGUN;
 }
 
+function IsKeyportariEnabled() {
+  return true;//cartridge_controller[0] == CARTRIDGE_CONTROLLER_KEYPORTARI;
+}
+
 function GetFlags() {
   return cartridge_flags;
 }
@@ -1243,6 +1248,7 @@ export {
   IsForceDualAnalog,
   SetForceDualAnalog,
   IsLightGunEnabled,
+  IsKeyportariEnabled,
   IsComposite,
   IsBupChip,
   GetFlags,

@@ -93,6 +93,45 @@ var KeyboardMapping = function (leftKey, rightKey, upKey, downKey, b1Key, b2Key)
   }
 }
 
+
+var KeyportariMapping = function () {
+  var activeKey = null;
+  const keyCodes = {
+    'ArrowUp': 11,
+    'ArrowDown': 10,
+    'ArrowLeft': 8,
+    'ArrowRight': 21,
+    'Backspace': 0x7f,
+    'Tab': 0x09,
+    'Escape': 0x1b,
+    'Enter': 0x0d,
+  };
+
+  for (var i = 32; i < 127; i++) {
+    keyCodes[String.fromCharCode(i)] = i;
+  }
+
+  return {
+    activeKey: function() {
+      return activeKey;
+    },
+    handleKeyCode: function (event, down) {
+      var code = keyCodes[event.key] || null;
+      activeKey = down ? code : null;
+      if (down) {
+        console.log("Polling keyportari activeKey: " + activeKey);
+        console.log(event);
+      }
+      return activeKey !== null;
+    },
+    reset: function () {
+      activeKey = null;
+    }
+  }
+}
+
+var keyportariMap = new KeyportariMapping();
+
 var p1KeyMap = new KeyboardMapping(
   37, // Left arrow
   39, // Right arrow
@@ -150,8 +189,16 @@ function setRightDiffSet(val) {
 
 function keyEvent(event, down) {
   var code = event.keyCode;
-  var handled = (p1KeyMap.handleKeyCode(code, down) ||
-    p2KeyMap.handleKeyCode(code, down));
+  var handled = false;
+
+  if (Cartridge.IsKeyportariEnabled()) {
+    handled = keyportariMap.handleKeyCode(event, down);
+  }
+  
+  if (!handled) {
+    handled = (p1KeyMap.handleKeyCode(code, down) ||
+      p2KeyMap.handleKeyCode(code, down));
+  }
 
   if (!handled) {
     switch (code) {
@@ -286,6 +333,7 @@ export {
   setLeftDiffSet,
   setRightDiffSet,
   reset,
+  keyportariMap,
   p1KeyMap,
   p2KeyMap,
   setPauseKey,
