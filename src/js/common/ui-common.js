@@ -74,8 +74,14 @@ addProps(ToggleSwitch.prototype, {
     toggle.appendChild(span);
     return toggle;
   },
-  setValue(on) { this.cb.checked = on; },
-  getValue() { return this.cb.checked; },
+  setValue(on) {
+    if (this.cb) {
+      this.cb.checked = on;
+    }
+  },
+  getValue() {
+    return this.cb ? this.cb.checked : false;
+  },
   onClick: function (event) { }
 });
 

@@ -40,6 +40,8 @@ var starting = false;
 var currentCart = null;
 var highScoreCallback = new HighScoreCallback();
 var debug = false;
+var SHOW_CONTROLS_DEFAULT = true;
+var showControls = SHOW_CONTROLS_DEFAULT;
 var VSYNC_DEFAULT = true;
 var vsync = VSYNC_DEFAULT;
 var SKIP_LEVEL_DEFAULT = 0;
@@ -303,25 +305,33 @@ function addElements(id) {
   logoImage.className = 'atari7800';
   logoDiv.appendChild(logoImage);
 
-  // controls
-  controlsDiv = document.createElement("div");
-  controlsDiv.id = controlsDiv.className = "js7800__controls";
-  fullscreenContainer.appendChild(controlsDiv);
+  // controls (optional)
+  if (showControls) {
+    controlsDiv = document.createElement("div");
+    controlsDiv.id = controlsDiv.className = "js7800__controls";
+    fullscreenContainer.appendChild(controlsDiv);
+  } else {
+    controlsDiv = null;
+  }
 }
 
 function init(id, props) {
   if (!initialized) {
     initialized = true;
 
-    // Add the HTML elements
-    addElements(id);
-
     debug = false;
+    showControls = SHOW_CONTROLS_DEFAULT;
     if (props) {
-      if (props.debug) {
-        debug = props.debug;
+      if (typeof props.debug !== "undefined") {
+        debug = !!props.debug;
+      }
+      if (typeof props.showControls !== "undefined") {
+        showControls = !!props.showControls;
       }
     }
+
+    // Add the HTML elements
+    addElements(id);
 
     // Fire init event
     Events.fireEvent("init", {
