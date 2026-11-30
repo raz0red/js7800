@@ -142,8 +142,9 @@ function startEmu(cart, isRestart) {
     var fs = 0;
     var avgWait = 0;
 
-    // Enable mouse tracking if lightgun game
-    Mouse.enableMouseTracking(Cartridge.IsLightGunEnabled());
+    // Enable mouse tracking if lightgun or paddle game
+    Mouse.enableMouseTracking(
+      Cartridge.IsLightGunEnabled() || Cartridge.IsPaddleEnabled(0));
 
     console.log("Frame ticks: " + frameTicks);
     console.log("Frequency: " + frequency);

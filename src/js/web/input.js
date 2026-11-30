@@ -34,6 +34,12 @@ function updateInput() {
     updateJoystick(1, keyboardData, pad);
   }
 
+  // Paddle 0A fire button is SWCHA D7, the same bit as P1 joystick right
+  // (input[0x00]). OR it in so it coexists with keyportari / joystick input.
+  if (Cartridge.IsPaddleEnabled(0) && isLeftButtonDown()) {
+    keyboardData[0] = true;
+  }
+
   // | 12       | Console      | Reset
   keyboardData[12] = resetSet || Kb.isReset() || (pad && pad.isReset());
   // | 13       | Console      | Select

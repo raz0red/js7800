@@ -54,7 +54,9 @@ var sally_ExecuteInstruction = Sally.ExecuteInstruction;
 var sally_ExecuteNMI = Sally.ExecuteNMI;
 var isLightGunEnabled = Cartridge.IsLightGunEnabled;
 
+var INPT0 = 8;
 var INPT4 = 12;
+var SWCHB = 642;
 var WSYNC = 36;
 var MSTAT = 40;
 var CTRL = 60;
@@ -93,6 +95,87 @@ var cartridge_hblank = 28;
 
 // Set the scanlines for Pokey
 Pokey.SetCyclesPerScanline(CYCLES_PER_SCANLINE);
+
+// ----------------------------------------------------------------------------
+// Paddles
+//
+// Each paddle is a pot charging a capacitor on INPT0-3. Writing VBLANK with
+// D7=1 dumps (grounds) the capacitors so INPTx D7 reads 0. When the dump is
+// released the capacitor charges, and once it crosses the threshold INPTx D7
+// reads 1. The number of scanlines that takes is proportional to the pot
+// resistance, i.e. the paddle position.
+//
+// Port 0 = INPT0 (A) / INPT1 (B), port 1 = INPT2 (A) / INPT3 (B). A port's
+// pins are only driven here while that port has paddles configured and is in
+// 1-button mode; otherwise riot_SetInput owns them (2-button joystick).
+// ----------------------------------------------------------------------------
+
+// Scanlines to charge at maximum resistance. A 7800 scanline is the same
+// length as a 2600 scanline (~63.5us), so the 2600 range carries over.
+var PADDLE_MAX_LINES = 380;
+
+// VBLANK D7: true while the capacitors are being dumped.
+var paddle_dump = false;
+// Scanlines since the dump was released, per paddle.
+var paddle_lines = [0, 0, 0, 0];
+// Paddle position, 0.0 (min resistance, charges fastest) to 1.0 (max).
+var paddle_position = [0.5, 0.5, 0.5, 0.5];
+
+function paddle_IsPortActive(port) {
+  return Cartridge.IsPaddleEnabled(port) &&
+    (memory_ram[SWCHB] & (port == 0 ? 0x04 : 0x10)) != 0;
+}
+
+function paddle_OnVblankWrite(data) {
+  var dump = (data & 0x80) != 0;
+  if (dump) {
+    // Dump takes effect immediately, even mid-scanline
+    for (var i = 0; i < 4; i++) {
+      paddle_lines[i] = 0;
+      if (paddle_IsPortActive(i >> 1)) {
+        memory_ram[INPT0 + i] &= 0x7f;
+      }
+    }
+  }
+  paddle_dump = dump;
+}
+
+Memory.SetVblankWriteCallback(paddle_OnVblankWrite);
+
+// Advance the capacitor model by one scanline and drive INPT0-3 for active
+// ports. Called at the start of each scanline, before the CPU runs.
+function paddle_Update(port0, port1) {
+  for (var i = 0; i < 4; i++) {
+    if (!(i < 2 ? port0 : port1)) continue;
+    if (paddle_dump) {
+      memory_ram[INPT0 + i] &= 0x7f;
+    } else {
+      if (paddle_lines[i] < PADDLE_MAX_LINES) paddle_lines[i]++;
+      if (paddle_lines[i] >= paddle_position[i] * PADDLE_MAX_LINES) {
+        memory_ram[INPT0 + i] |= 0x80;
+      } else {
+        memory_ram[INPT0 + i] &= 0x7f;
+      }
+    }
+  }
+}
+
+function paddle_Reset() {
+  paddle_dump = false;
+  for (var i = 0; i < 4; i++) {
+    paddle_lines[i] = 0;
+  }
+}
+
+// index: 0 = port 0 A, 1 = port 0 B, 2 = port 1 A, 3 = port 1 B
+// position: 0.0 - 1.0
+function SetPaddlePosition(index, position) {
+  paddle_position[index] = Math.min(1, Math.max(0, position));
+}
+
+// Whether the last CPU operation resulted in a half cycle (need to take it
+// into consideration)
+//extern bool half_cycle;
 
 //#ifdef LOWTRACE
 //static char msg[512];
@@ -133,6 +216,7 @@ function prosystem_Reset(postResetCallback) {
     Riot.Reset();
     // Ports read as idle until the first input latch (line 16)
     riot_SetInput(new Array(17).fill(0));
+    paddle_Reset();
     if (Bios.IsEnabled()) {
       Bios.Store();
     }
@@ -271,6 +355,11 @@ function prosystem_ExecuteFrame(input) // TODO: input is array
   // Is the lightgun enabled for the current frame?
   lightgun = (isLightGunEnabled() && (memory_ram[CTRL] & 96) != 64);
 
+  // Are paddles enabled for the current frame?
+  var paddlesPort0 = paddle_IsPortActive(0);
+  var paddlesPort1 = paddle_IsPortActive(1);
+  var paddles = paddlesPort0 || paddlesPort1;
+  
   // Latch input at frame start: games such as Alien Brigade read the light gun
   // trigger before the first display line
   riot_SetInput(input);
@@ -307,6 +396,9 @@ function prosystem_ExecuteFrame(input) // TODO: input is array
     else if (maria_scanline == (maria_displayArea.bottom - prosystem_mstat_adjust /* PPII Hack */)) {
       memory_ram[MSTAT] = 128;
     }
+
+    // Advance paddle capacitors before the CPU runs this scanline
+    if (paddles) paddle_Update(paddlesPort0, paddlesPort1);
 
     // Keep the 0-2 clock remainder: lines alternate 113 and 114 CPU cycles
     prosystem_cycles %= CYCLES_PER_SCANLINE;
@@ -557,6 +649,7 @@ export {
   GetDebugCycleStealing,
   GetMariaScanline,
   SetMstatAdjust,
+  SetPaddlePosition,
   ProSystemSave,
   ProSystemLoad
 }

@@ -99,12 +99,25 @@ var KeyportariMapping = function () {
   const keyCodes = {
     'ArrowUp': 11,
     'ArrowDown': 10,
-    'ArrowLeft': 8,
+    'ArrowLeft': 4,
     'ArrowRight': 21,
-    'Backspace': 0x7f,
+    'Backspace': 8,
+    'Delete': 127,
     'Tab': 0x09,
     'Escape': 0x1b,
     'Enter': 0x0d,
+    'Home': 2,
+    'End': 3,
+    'PageUp': 25,
+    'PageDown': 26,
+    'F1': 14,
+    'F2': 15,
+    'F3': 16,
+    'F4': 17,
+    'F5': 18,
+    'F6': 19,
+    'F10': 20,
+    'F11': 22,
   };
 
   for (var i = 32; i < 127; i++) {
