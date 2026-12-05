@@ -55,10 +55,6 @@ var CARTRIDGE_CONTROLLER_NONE = 0;
 var CARTRIDGE_CONTROLLER_JOYSTICK = 1;
 var CARTRIDGE_CONTROLLER_LIGHTGUN = 2;
 var CARTRIDGE_CONTROLLER_PADDLE = 3;
-// Keyportari passes through whatever controller is plugged into it, so it is
-// not a controller type. Carts that support it embed this signature in ROM
-// (same convention as the 2600 KeyPortari autodetect).
-var KEYPORTARI_SIGNATURE = "KEYPORTARI";
 var CARTRIDGE_SOUPER_BANK_SEL = 0x8000;
 var CARTRIDGE_SOUPER_CHR_A_SEL = 0x8001;
 var CARTRIDGE_SOUPER_CHR_B_SEL = 0x8002;
@@ -69,6 +65,11 @@ var CARTRIDGE_SOUPER_AUDIO_CMD = 0x8007;
 var CARTRIDGE_SOUPER_MODE_MFT = 0x1;
 var CARTRIDGE_SOUPER_MODE_CHR = 0x2;
 var CARTRIDGE_SOUPER_MODE_EXS = 0x4;
+
+// Keyportari passes through whatever controller is plugged into it, so it is
+// not a controller type. Carts that support it can embed this signature in ROM
+var KEYPORTARI_SIGNATURE = "KEYPORTARI";
+
 
 //std::string cartridge_title;
 var cartridge_title = "";
