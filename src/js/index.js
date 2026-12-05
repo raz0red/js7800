@@ -9,7 +9,8 @@ import * as Memory from "./prosystem/Memory.js"
 import * as Cartridge from "./prosystem/Cartridge.js"
 import * as Video from "./web/video.js"
 import * as Region from "./prosystem/Region.js"
-import * as ProSystem from "./prosystem/Region.js"
+import * as ProSystem from "./prosystem/ProSystem.js"
+import * as Mouse from "./web/mouse.js"
 import { md5 } from "./3rdparty/md5.js"
 
 export {
@@ -26,5 +27,6 @@ export {
     Video,
     Region,
     ProSystem,
+    Mouse,
     md5
 }

@@ -46,7 +46,15 @@ var xm_Write = Xm.Write;
 var highScoreCartEnabled = false;
 var highScoreCallback = null;
 
+// Called with the data byte on every write to TIA VBLANK ($01). The TIA sees
+// these writes regardless of INPTCTRL lock state (D7 = paddle dump).
+var vblankWriteCallback = null;
+function memory_SetVblankWriteCallback(cb) {
+  vblankWriteCallback = cb;
+}
+
 var INPTCTRL = 1;
+var VBLANK = 1;
 var INPT0 = 8;
 var INPT1 = 9;
 var INPT2 = 10;
@@ -397,6 +405,9 @@ function memory_Write(address, data) {
     // Multiple addresses are used to set INPTCTRL
     // Lock Mode needs to be set
     if (address >= 0 && address <= 0xf) {
+      if (address == VBLANK && vblankWriteCallback) {
+        vblankWriteCallback(data);
+      }
       if (!lock) {
         if (data & 1) {
           lock = true;
@@ -630,6 +641,7 @@ export {
   SetMariaWriteHook,
   memory_WriteROM as WriteROM,
   memory_Write as Write,
+  memory_SetVblankWriteCallback as SetVblankWriteCallback,
   memory_Read as Read,
   memory_ReadMaria as ReadMaria,
   memory_Reset as Reset,

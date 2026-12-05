@@ -129,8 +129,10 @@ addProps(ToggleImageButton.prototype, {
   },
   setValue: function (value) {
     this.value = value;
-    this.img.src = this.value ? this.onImageSrc : this.imageSrc;
-    this.img.title = this.value ? this.onTitle : this.title;
+    if (this.img) {
+      this.img.src = this.value ? this.onImageSrc : this.imageSrc;
+      this.img.title = this.value ? this.onTitle : this.title;
+    }
   },
   getValue: function () {
     return this.value;
@@ -180,6 +182,9 @@ groupEnd.addChild(fsButton);
 
 function init() {
   var controls = document.getElementById("js7800__controls");
+  if (!controls) {
+    return;
+  }
   var controlsContainer = document.createElement("div");
   controlsContainer.className = "js7800__controls-container";
   controls.appendChild(controlsContainer);

@@ -50,8 +50,29 @@ function enableMouseTracking(enabled) {
   }
 }
 
+// Mouse X drives paddle 0 (port 0, paddle A). Moving right lowers the
+// resistance (like turning the knob clockwise). Flip if a game feels backwards.
+var PADDLE_INVERT = false;
+
+// Whether mouse X drives paddle 0. Pages that drive paddles themselves (e.g.
+// with sliders via ProSystem.SetPaddlePosition) can turn this off.
+var paddleEnabled = true;
+
+function setPaddleEnabled(enabled) {
+  paddleEnabled = enabled;
+}
+
+function updatePaddle(event, rect) {
+  var pos = (event.clientX - rect.left) / rect.width;
+  pos = Math.min(1, Math.max(0, pos));
+  ProSystem.SetPaddlePosition(0, PADDLE_INVERT ? pos : 1 - pos);
+}
+
 function onMouseMove(event) {
   var rect = canvas.getBoundingClientRect();
+  if (paddleEnabled && Cartridge.IsPaddleEnabled(0)) {
+    updatePaddle(event, rect);
+  }
   var x = (((event.clientX - rect.left) / (canvas.scrollWidth / ATARI_WIDTH))) | 0;
   var y = (((event.clientY - rect.top) / (canvas.scrollHeight / ATARI_CANVAS_HEIGHT))) | 0;
   //console.log("%d, %d", x, y);
@@ -121,6 +142,7 @@ Events.addListener(
 
 export {
   enableMouseTracking,
+  setPaddleEnabled,
   isLeftButtonDown,
   getLightGunScanline,
   getLightGunCycle

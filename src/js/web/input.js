@@ -3,8 +3,10 @@ import * as Kb from "./kb.js"
 import * as Cartridge from "../prosystem/Cartridge.js"
 import * as Pad from "./pad.js"
 import * as Events from "../events.js"
+import * as Memory from "../prosystem/Memory.js"
 
 var isLightGunEnabled = Cartridge.IsLightGunEnabled;
+var isKeyportariEnabled = Cartridge.IsKeyportariEnabled;
 var isLeftButtonDown = Mouse.isLeftButtonDown;
 var p1KeyMap = Kb.p1KeyMap;
 var p2KeyMap = Kb.p2KeyMap;
@@ -23,11 +25,19 @@ function updateInput() {
     } else {
       keyboardData[3] = !isLeftButtonDown();
     }
+  } else if (isKeyportariEnabled()) {
+    updateKeyportari(keyboardData);
   } else {
     Pad.poll();
     pad = Pad.getMapping(0);
     updateJoystick(0, keyboardData, pad);
     updateJoystick(1, keyboardData, pad);
+  }
+
+  // Paddle 0A fire button is SWCHA D7, the same bit as P1 joystick right
+  // (input[0x00]). OR it in so it coexists with keyportari / joystick input.
+  if (Cartridge.IsPaddleEnabled(0) && isLeftButtonDown()) {
+    keyboardData[0] = true;
   }
 
   // | 12       | Console      | Reset
@@ -80,6 +90,22 @@ function updateJoystick(joyIndex, keyboardData, pad0) {
     (joyIndex ? p2KeyMap.isButton2() : p1KeyMap.isButton2()) ||
     pad.isButton2() ||
     (dualanalog && !joyIndex && pad0.isLeftShoulder()); // Dual analog
+}
+
+function updateKeyportari(input) {
+  const activeKey = Kb.keyportariMap.activeKey() || 0xFF; 
+  input[0x00] = (activeKey & 0x80) === 0x00;
+  input[0x01] = (activeKey & 0x40) === 0x00;
+  input[0x02] = (activeKey & 0x20) === 0x00;
+  input[0x03] = (activeKey & 0x10) === 0x00;
+  input[0x06] = (activeKey & 0x08) === 0x00;
+  input[0x07] = (activeKey & 0x04) === 0x00;
+  input[0x08] = (activeKey & 0x02) === 0x00;
+  input[0x09] = (activeKey & 0x01) === 0x00;
+  if (activeKey !== 0xFF) {
+    console.log(`Active Key: ${activeKey.toString(16)}/${activeKey}, Code: ${activeKey.toString(2)}`);
+    console.log(`Memory State: ${Memory.ram[640].toString(16)}/${Memory.ram[640]}/${Memory.ram[640].toString(2)}`);
+  }
 }
 
 function reset() {

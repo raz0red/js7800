@@ -25,6 +25,7 @@
 
 import * as Memory from "./Memory.js"
 import * as Events from "../events.js"
+import * as Cartridge from "./Cartridge.js"
 
 var memory_ram = null;
 var memory_Write = null;
@@ -177,8 +178,12 @@ function riot_SetInput(input) { // TODO JS: Input will be array
 
   if (memory_ram[SWCHB] & 0x04)	//first player in 1 button mode
   {
-    memory_ram[INPT0] &= 0x7f;		//new style buttons are always off in this mode
-    memory_ram[INPT1] &= 0x7f;
+    // new style buttons are always off in 1 button mode when paddles are disconnected
+    // (when paddles are connected, ProSystem owns INPT0/1 via the capacitor model)
+    if (!Cartridge.IsPaddleEnabled(0)) {
+      memory_ram[INPT0] &= 0x7f;
+      memory_ram[INPT1] &= 0x7f;
+    }
     if (input[0x04] || input[0x05])	//in this mode, either button triggers only the legacy button signal
     {
       memory_ram[INPT4] &= 0x7f;	//this button signal activates by turning off the high bit
@@ -208,8 +213,12 @@ function riot_SetInput(input) { // TODO JS: Input will be array
 
   /*now repeat for 2nd player*/
   if (memory_ram[SWCHB] & 0x10) {
-    memory_ram[INPT2] &= 0x7f;
-    memory_ram[INPT3] &= 0x7f;
+    // new style buttons are always off in 1 button mode when paddles are disconnected
+    // (when paddles are connected, ProSystem owns INPT2/3 via the capacitor model)
+    if (!Cartridge.IsPaddleEnabled(1)) {
+      memory_ram[INPT2] &= 0x7f;
+      memory_ram[INPT3] &= 0x7f;
+    }
     if (input[0x0a] || input[0x0b]) {
       memory_ram[INPT5] &= 0x7f;
     }

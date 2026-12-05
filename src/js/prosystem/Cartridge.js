@@ -54,6 +54,7 @@ var CARTRIDGE_TYPE_SOUPER  = 8;             /* Used by "Rikki & Vikki" */
 var CARTRIDGE_CONTROLLER_NONE = 0;
 var CARTRIDGE_CONTROLLER_JOYSTICK = 1;
 var CARTRIDGE_CONTROLLER_LIGHTGUN = 2;
+var CARTRIDGE_CONTROLLER_PADDLE = 3;
 var CARTRIDGE_SOUPER_BANK_SEL = 0x8000;
 var CARTRIDGE_SOUPER_CHR_A_SEL = 0x8001;
 var CARTRIDGE_SOUPER_CHR_B_SEL = 0x8002;
@@ -64,6 +65,11 @@ var CARTRIDGE_SOUPER_AUDIO_CMD = 0x8007;
 var CARTRIDGE_SOUPER_MODE_MFT = 0x1;
 var CARTRIDGE_SOUPER_MODE_CHR = 0x2;
 var CARTRIDGE_SOUPER_MODE_EXS = 0x4;
+
+// Keyportari passes through whatever controller is plugged into it, so it is
+// not a controller type. Carts that support it can embed this signature in ROM
+var KEYPORTARI_SIGNATURE = "KEYPORTARI";
+
 
 //std::string cartridge_title;
 var cartridge_title = "";
@@ -87,6 +93,7 @@ var cartridge_pokey = false;
 var cartridge_pokey450 = false;
 //byte cartridge_controller[2] = {1, 1};
 var cartridge_controller = [1, 1];
+var cartridge_keyportari = false;
 //byte cartridge_bank;
 var cartridge_bank = 0;
 //uint cartridge_flags;
@@ -567,6 +574,9 @@ function cartridge_Load(data, size) {
   cartridge_digest = md5(hashstr);
   console.log("cartridge_digest: %s", cartridge_digest);
 
+  cartridge_keyportari = hashstr.indexOf(KEYPORTARI_SIGNATURE) >= 0;
+  console.log("cartridge_keyportari: %s", cartridge_keyportari);
+
    // Diagnostic cartridge
    if (cartridge_digest === "91041aadd1700a7a4076f4005f2c362f" ||
        cartridge_digest === "66a90a41b11faa0f6d1e05aefb59ec6f")
@@ -898,6 +908,7 @@ function cartridge_Release() {
     // Default to joysticks
     //memset(cartridge_controller, 1, sizeof(cartridge_controller));
     cartridge_controller = [1, 1];
+    cartridge_keyportari = false;
     cartridge_bank = 0;
     cartridge_flags = 0;
     cartridge_disable_bios = false;
@@ -1055,6 +1066,14 @@ function IsBupChip() {
 
 function IsLightGunEnabled() {
   return cartridge_controller[0] == CARTRIDGE_CONTROLLER_LIGHTGUN;
+}
+
+function IsPaddleEnabled(port) {
+  return cartridge_controller[port] == CARTRIDGE_CONTROLLER_PADDLE;
+}
+
+function IsKeyportariEnabled() {
+  return cartridge_keyportari;
 }
 
 function GetFlags() {
@@ -1243,6 +1262,8 @@ export {
   IsForceDualAnalog,
   SetForceDualAnalog,
   IsLightGunEnabled,
+  IsPaddleEnabled,
+  IsKeyportariEnabled,
   IsComposite,
   IsBupChip,
   GetFlags,
