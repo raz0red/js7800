@@ -25,5 +25,6 @@ emcc -O2 $O/*.o -o bupboop.js -s EXPORTED_FUNCTIONS="['_malloc','_free',\
 '_bupchip_Process','_bupchip_GetMusicBuffer','_bupchip_GetMusicSize','_bupchip_StateLoaded',\
 '_bupchip_GetFlags','_bupchip_SetFlags','_bupchip_GetVolumeValue','_bupchip_SetVolumeValue',\
 '_bupchip_GetCurrentSong','_bupchip_SetCurrentSong','_bupchip_Unpack',\
-'_empty32_Reset','_empty32_Write','_empty32_IsFull','_empty32_Render','_empty32_GetDropped','_empty32_GetMode']"
+'_empty32_Reset','_empty32_Write','_empty32_IsFull','_empty32_Render','_empty32_GetDropped','_empty32_GetMode',\
+'_empty32_Command','_empty32_Data','_empty32_PlayerStatus','_empty32_Meter','_empty32_GetSongLen']"
 cp bupboop.js bupboop.wasm ../site/deploy/js/

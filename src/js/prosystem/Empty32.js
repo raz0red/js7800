@@ -4,6 +4,14 @@
 //   $0410 (W) MIDI data byte
 //   $0411 (R) status: bit 7 = buffer full, bits 0-6 = $32 (id)
 //
+// Player: the chip keeps a whole MIDI file and plays it by itself
+//   $0412 (W) command: 0 stop, 1 play once, 2 play looped, 3 pause, 4 resume,
+//             5 new song (the file follows on $0413), $10-$1F meter channel,
+//             $80-$FF volume
+//   $0412 (R) bit 7 = playing, bit 6 = paused
+//   $0413 (W) the MIDI file, byte by byte, no waiting
+//   $0413 (R) level of the meter channel, 0-255
+//
 // Enabled by bit 1 of .a78 header byte 63 (bit 0 is the XM).
 // The engine is in the same wasm as the BupChip (bupboop/empty32_glue.c).
 
@@ -12,6 +20,8 @@ import * as Events from "../events.js"
 
 var DATA = 0x0410;
 var STATUS = 0x0411;
+var COMMAND = 0x0412;
+var SONG = 0x0413;
 var ID = 0x32;
 
 var enabled = false;
@@ -31,13 +41,19 @@ function IsEnabled() {
 }
 
 function Read(address) {
-  return address == STATUS ?
-    (ID | (window.Module._empty32_IsFull() ? 0x80 : 0)) : 0;
+  switch (address) {
+    case STATUS: return ID | (window.Module._empty32_IsFull() ? 0x80 : 0);
+    case COMMAND: return window.Module._empty32_PlayerStatus();
+    case SONG: return window.Module._empty32_Meter();
+  }
+  return 0;
 }
 
 function Write(address, data) {
-  if (address == DATA) {
-    window.Module._empty32_Write(data);
+  switch (address) {
+    case DATA: window.Module._empty32_Write(data); break;
+    case COMMAND: window.Module._empty32_Command(data); break;
+    case SONG: window.Module._empty32_Data(data); break;
   }
 }
 

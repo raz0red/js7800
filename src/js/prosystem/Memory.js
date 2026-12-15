@@ -212,7 +212,8 @@ function memory_Reset() {
 // Read
 // ----------------------------------------------------------------------------
 function _memory_Read(address) {
-  if ((address & 0xfffe) == 0x0410 && Empty32.IsEnabled()) {
+  // EMPTY-32: $0410-$0413
+  if ((address & 0xfffc) == 0x0410 && Empty32.IsEnabled()) {
     return Empty32.Read(address);
   }
   //byte tmp_byte;
@@ -356,7 +357,7 @@ function memory_Write(address, data) {
     memory_SyncRiot();
   }
 
-  if ((address & 0xfffe) == 0x0410 && Empty32.IsEnabled()) {
+  if ((address & 0xfffc) == 0x0410 && Empty32.IsEnabled()) {
     Empty32.Write(address, data);
     return;
   }
