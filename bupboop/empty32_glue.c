@@ -21,8 +21,12 @@ static uint32_t dropped;
 
 static bankfile_t bankf;
 #include "empty32_player.h"
+#include "empty32_sounds.h"
 
 static uint8_t  meter_ch;
+static int      packed, lits, need, copy;       /* unpacking a song */
+static int      to_bank, play_voice = -1;
+static uint32_t dist;
 static uint8_t  hyb_timbre[HYB_N * 246];
 static uint8_t  hyb_on[HYB_N];
 static int16_t  hyb_att[HYB_N];
@@ -60,6 +64,9 @@ int empty32_Reset(void)
     la_set_mode(LA_MODE_GM);    /* like AUTO on the FM-1: SysEx can change it */
     fifo_head = fifo_tail = credit = dropped = 0;
     song_len = meter_ch = 0;
+    bank_len = to_bank = 0;
+    play_voice = -1;
+    sounds_stop();
     playing = paused = 0;
     player_vol = 127;
     block_pos = LA_BLOCK;
@@ -79,28 +86,56 @@ void empty32_Write(uint8_t b)
 /* Player commands:
  *   $00 stop   $01 play once   $02 play, looped   $03 pause   $04 resume
  *   $05 new song: the file's bytes follow on the data port
- *   $10-$1F channel for the meter   $80-$FF volume */
+ *   $06 the same, packed: $00-$7F = n + 1 bytes follow; $80-$FF = copy
+ *       (n & 127) + 4 bytes from a distance (2 bytes, low first) back
+ *   $07 new sound bank: its bytes follow on the data port (empty32_sounds.h)
+ *   $10-$1F channel for the meter   $80-$FF music volume
+ *   $20-$23 play a sound on voice 0-3: the next command byte is its number
+ *   $28-$2B stop voice 0-3 */
 void empty32_Command(uint8_t c)
 {
-    if (c & 0x80) player_vol = c & 127;
+    if (play_voice >= 0) { sound_play(play_voice, c); play_voice = -1; }
+    else if (c & 0x80) player_vol = c & 127;
     else if ((c & 0xF0) == 0x10) meter_ch = c & 15;
+    else if ((c & 0xFC) == 0x20) play_voice = c & 3;
+    else if ((c & 0xFC) == 0x28) voice[c & 3].on = 0;
     else switch (c) {
         case 0: playing = paused = 0; all_off(); break;
         case 1: player_start(0); break;
         case 2: player_start(1); break;
         case 3: if (playing) { paused = 1; all_off(); } break;
         case 4: paused = 0; break;
-        case 5: playing = paused = 0; all_off(); song_len = 0; break;
+        case 5:
+        case 6: playing = paused = 0; all_off(); song_len = 0; packed = c == 6; lits = need = to_bank = 0; break;
+        case 7: sounds_stop(); bank_len = 0; to_bank = 1; break;
     }
 }
 
+static void song_byte(uint8_t b) { if (song_len < SONG_MAX) song[song_len++] = b; else dropped++; }
+
 void empty32_Data(uint8_t b)
 {
-    if (song_len < SONG_MAX) song[song_len++] = b; else dropped++;
+    if (to_bank) { if (bank_len < BANK_MAX) bank[bank_len++] = b; else dropped++; }
+    else if (!packed) song_byte(b);
+    else if (lits) { song_byte(b); lits--; }
+    else if (need == 2) { dist = b; need = 1; }
+    else if (need == 1) {
+        dist |= (uint32_t)b << 8;
+        need = 0;
+        if (!dist || dist > song_len) { dropped++; return; }    /* damaged */
+        while (copy--) song_byte(song[song_len - dist]);
+    }
+    else if (b & 0x80) { copy = (b & 127) + 4; need = 2; }
+    else lits = b + 1;
 }
 
-/* bit 7 = playing, bit 6 = paused */
-int empty32_PlayerStatus(void) { return (playing ? 0x80 : 0) | (paused ? 0x40 : 0); }
+/* bit 7 = playing, bit 6 = paused, bits 0-3 = voices sounding */
+int empty32_PlayerStatus(void)
+{
+    int s = (playing ? 0x80 : 0) | (paused ? 0x40 : 0);
+    for (int v = 0; v < VOICES; v++) if (voice[v].on) s |= 1 << v;
+    return s;
+}
 
 int empty32_Meter(void)
 {
@@ -124,6 +159,13 @@ static void next_frame(void)
         if (credit > 8) credit = 8;                     /* an idle line saves nothing up */
         player_ms();
         la_render(block, LA_BLOCK);
+        for (uint32_t i = 0; i < LA_BLOCK; i++) {           /* the music's volume, then the sounds */
+            int s = sounds_mix();
+            for (int c = 0; c < 2; c++) {
+                int v = block[i * 2 + c] * player_vol / 127 + s;
+                block[i * 2 + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+            }
+        }
         block_pos = 0;
     }
     memmove(hist[0], hist[1], sizeof hist[0] * 3);
@@ -135,7 +177,6 @@ static void next_frame(void)
 /* Render n stereo frames at the given rate (4-point Hermite from 32 kHz) */
 float *empty32_Render(int n, int rate)
 {
-    float vol = player_vol / 127.0f;
     double step = (double)LA_SAMPLE_RATE / rate;
     if (n > OUT_MAX) n = OUT_MAX;
     for (int i = 0; i < n; i++) {
@@ -145,7 +186,7 @@ float *empty32_Render(int n, int rate)
             float c1 = 0.5f * (d - a);
             float c2 = a - 2.5f * b + 2.0f * d - 0.5f * e;
             float c3 = 0.5f * (e - a) + 1.5f * (b - d);
-            out[i * 2 + c] = (((c3 * t + c2) * t + c1) * t + b) * vol;
+            out[i * 2 + c] = ((c3 * t + c2) * t + c1) * t + b;
         }
         for (phase += step; phase >= 1.0; phase -= 1.0) next_frame();
     }

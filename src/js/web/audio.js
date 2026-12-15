@@ -30,8 +30,8 @@ function storeSound(sample, ym, length, stereo) {
 
     var mono = ym ? (((sample[i]/255) + (ym[i]/128)) / 2) : (sample[i]/255);
     if (stereo) {
-      mixbuffer[mixhead] = mono * .4 + stereo[i << 1] * EMPTY32_GAIN;
-      mixbufferR[mixhead++] = mono * .4 + stereo[(i << 1) + 1] * EMPTY32_GAIN;
+      mixbuffer[mixhead] = mono + stereo[i << 1] * EMPTY32_GAIN;
+      mixbufferR[mixhead++] = mono + stereo[(i << 1) + 1] * EMPTY32_GAIN;
     } else {
       mixbufferR[mixhead] = mono;
       mixbuffer[mixhead++] = mono;

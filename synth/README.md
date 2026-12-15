@@ -15,8 +15,8 @@ Or hand over a whole MIDI file, which the chip plays by itself:
 
 | Address | Access | What it does |
 |---|---|---|
-| `$0412` | write | Command: 0 stop, 1 play once, 2 play looped, 3 pause, 4 resume, 5 new song (the file follows on `$0413`), `$10`-`$1F` pick meter channel, `$80`-`$FF` volume |
-| `$0412` | read | Bit 7: playing, bit 6: paused |
+| `$0412` | write | Command: 0 stop, 1 play once, 2 play looped, 3 pause, 4 resume, 5 new song (the file follows on `$0413`), 6 the same, packed (see `bupboop/empty32_glue.c`), `$10`-`$1F` pick meter channel, `$80`-`$FF` music volume, 7 new sound bank (follows on `$0413`; format in `bupboop/empty32_sounds.h`), `$20`-`$23` play a sound on voice 0-3 (the next command byte is its number), `$28`-`$2B` stop voice 0-3 |
+| `$0412` | read | Bit 7: playing, bit 6: paused, bits 0-3: voices sounding |
 | `$0413` | write | The MIDI file, byte by byte, no waiting (128K at most) |
 | `$0413` | read | Meter level of the picked channel, 0-255 |
 
