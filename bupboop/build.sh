@@ -2,7 +2,7 @@
 # Builds bupboop.js/.wasm (BupChip + EMPTY-32). Run from the repo root:
 #   docker run --rm -v "<repo>:/src" -w /src/bupboop emscripten/emsdk:3.1.8 sh build.sh
 set -e
-E=../empty32
+E=../synth
 O=/tmp/obj; mkdir -p $O
 {
   echo 'static const unsigned char empty32_bank[] = {'

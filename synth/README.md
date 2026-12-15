@@ -13,7 +13,7 @@ Enabled by bit 1 of .a78 header byte 63. The addresses and the bit are placehold
 Bytes go through a 256-byte buffer to the synth at MIDI speed (31250 baud, about 52 bytes a frame).
 
 - Build the wasm (BupChip + EMPTY-32): see `bupboop/build.sh`
-- Build the ROM: `node empty32/demo/build.js`; add `.mid` files in `demo/tunes.json`
+- Build the ROM: `node synth/demo/build.js`; add `.mid` files in `demo/tunes.json`
 - Run: `npx http-server site/deploy -p 8123`, then http://localhost:8123/?cart=roms/empty32.a78
 
 The Doom song is not in the repo: get `midi/e1m1.mid` from the shareware WAD with
