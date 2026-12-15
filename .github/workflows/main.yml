@@ -99,6 +99,16 @@ jobs:
         FOLDER: site/deploy
         TARGET_FOLDER: pr62
 
+    - name: Deploy to GitHub pages (empty32)
+      uses: JamesIves/github-pages-deploy-action@releases/v3
+      if: github.event_name == 'push' && github.ref == 'refs/heads/empty32'
+      with:
+        ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+        BASE_BRANCH: empty32
+        BRANCH: gh-pages
+        FOLDER: site/deploy
+        TARGET_FOLDER: empty32
+
     - name: Deploy to GitHub pages (tia)
       uses: JamesIves/github-pages-deploy-action@releases/v3
       if: github.event_name == 'push' && github.ref == 'refs/heads/tia'

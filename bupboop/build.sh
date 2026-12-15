@@ -1,0 +1,29 @@
+#!/bin/sh
+# Builds bupboop.js/.wasm (BupChip + EMPTY-32). Run from the repo root:
+#   docker run --rm -v "<repo>:/src" -w /src/bupboop emscripten/emsdk:3.1.8 sh build.sh
+set -e
+E=../empty32
+O=/tmp/obj; mkdir -p $O
+{
+  echo 'static const unsigned char empty32_bank[] = {'
+  od -An -v -tu1 $E/bank/bank_qx.bin | sed 's/  */,/g; s/^,//; s/$/,/'
+  echo '};'
+  echo 'static const unsigned char empty32_hybrid[] = {'
+  od -An -v -tu1 $E/bank/gm_hybrid.bin | sed 's/  */,/g; s/^,//; s/$/,/'
+  echo '};'
+} > $O/empty32_banks.h
+
+INC="-I$O -I$E/src/engine -I$E/src/mt32 -I$E/src/gs -I$E/src/platform/common -I$E/tables"
+for f in $E/src/engine/*.c $E/src/mt32/*.c $E/src/gs/*.c empty32_glue.c; do
+  emcc -std=gnu99 -O3 $INC -c $f -o $O/e_$(basename $f .c).o
+done
+emcc -std=gnu99 -O2 $INC -Dfopen=empty32_fopen -c $E/src/platform/common/bankfile.c -o $O/e_bankfile.o
+for f in coretone/*.c BupChip.c; do emcc -c $f -o $O/b_$(basename $f .c).o; done
+
+emcc -O2 $O/*.o -o bupboop.js -s EXPORTED_FUNCTIONS="['_malloc','_free',\
+'_bupchip_GetBupChipBuffer','_bupchip_SetMusicBufferValue','_bupchip_ProcessAudioCommand',\
+'_bupchip_Process','_bupchip_GetMusicBuffer','_bupchip_GetMusicSize','_bupchip_StateLoaded',\
+'_bupchip_GetFlags','_bupchip_SetFlags','_bupchip_GetVolumeValue','_bupchip_SetVolumeValue',\
+'_bupchip_GetCurrentSong','_bupchip_SetCurrentSong','_bupchip_Unpack',\
+'_empty32_Reset','_empty32_Write','_empty32_IsFull','_empty32_Render','_empty32_GetDropped','_empty32_GetMode']"
+cp bupboop.js bupboop.wasm ../site/deploy/js/

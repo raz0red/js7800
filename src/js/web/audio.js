@@ -16,14 +16,26 @@ var audioCtx = null;
 var audioNode = null;
 
 var mixbuffer = new Array(SOUNDBUFSIZE);
+var mixbufferR = new Array(SOUNDBUFSIZE);
+
+// EMPTY-32 level against the TIA
+var EMPTY32_GAIN = 1.0;
 var mixhead = 0;
 var mixtail = 0;
 var lastSample = 0;
+var lastSampleR = 0;
 
-function storeSound(sample, ym, length) {
+function storeSound(sample, ym, length, stereo) {
   for (var i = 0; i < length; i++) {
 
-    mixbuffer[mixhead++] = ym ? (((sample[i]/255) + (ym[i]/128)) / 2) : (sample[i]/255);
+    var mono = ym ? (((sample[i]/255) + (ym[i]/128)) / 2) : (sample[i]/255);
+    if (stereo) {
+      mixbuffer[mixhead] = mono * .4 + stereo[i << 1] * EMPTY32_GAIN;
+      mixbufferR[mixhead++] = mono * .4 + stereo[(i << 1) + 1] * EMPTY32_GAIN;
+    } else {
+      mixbufferR[mixhead] = mono;
+      mixbuffer[mixhead++] = mono;
+    }
     if (mixhead == SOUNDBUFSIZE)
       mixhead = 0;
   }
@@ -51,22 +63,27 @@ function init() {
       sampleRate = audioCtx.sampleRate;
     }
     Sound.SetSampleRate(sampleRate);
-    audioNode = audioCtx.createScriptProcessor(NODE_SIZE, 0, 1);
+    audioNode = audioCtx.createScriptProcessor(NODE_SIZE, 0, 2);
     audioNode.onaudioprocess = function (e) {
       var dst = e.outputBuffer.getChannelData(0);
+      var dstR = e.outputBuffer.getChannelData(1);
       var done = 0;
       var len = dst.length;
       while ((mixtail != mixhead) && (done < len)) {
+        dstR[done] = mixbufferR[mixtail];
         dst[done++] = mixbuffer[mixtail++];
         if (mixtail == SOUNDBUFSIZE)
           mixtail = 0;
       }
       // Underrun: hold the last level (silence is not 0: a drop to 0 pops)
       var last = done > 0 ? dst[done - 1] : lastSample;
+      var lastR = done > 0 ? dstR[done - 1] : lastSampleR;
       while (done < len) {
+        dstR[done] = lastR;
         dst[done++] = last;
       }
       lastSample = dst[len - 1];
+      lastSampleR = dstR[len - 1];
     }
     audioNode.connect(audioCtx.destination);
     var resumeFunc =    

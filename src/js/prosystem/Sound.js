@@ -26,6 +26,7 @@
 import * as ProSystem from "./ProSystem.js"
 import * as Pokey from "./Pokey.js"
 import * as Xm from "./Xm.js"
+import * as Empty32 from "./Empty32.js"
 import * as Cartridge from "./Cartridge.js"
 import * as Tia from "./Tia.js"
 import * as Events from "../events.js"
@@ -182,7 +183,8 @@ function sound_Store() {
   }
 
   if (!sound_muted) {
-    store_sound_callback(sample, (ym ? ymBuffer : null), length);
+    store_sound_callback(sample, (ym ? ymBuffer : null), length,
+      Empty32.IsEnabled() ? Empty32.Render(length, prosystem_sampleRate) : null);
   }
 
   return true;

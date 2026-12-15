@@ -1,0 +1,6 @@
+[
+  {"file":"midi/e1m1.mid","title":"DOOM - E1M1","by":"BOBBY PRINCE 1993"},
+  {"file":"midi/entertainer.mid","title":"THE ENTERTAINER","by":"SCOTT JOPLIN 1902","programs":{"0":3,"1":3}},
+  {"file":"midi/Symphony5_1.mid","title":"SYMPHONY NO. 5","by":"LUDWIG VAN BEETHOVEN 1808","programs":{"4":60,"5":56,"7":48,"8":48,"10":48,"11":48}},
+  {"file":"midi/brandenburg2.mid","title":"BRANDENBURG CONCERTO NO. 2","by":"J. S. BACH 1721","programs":{"10":6}}
+]

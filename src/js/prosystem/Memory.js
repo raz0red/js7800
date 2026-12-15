@@ -24,6 +24,7 @@
 // ----------------------------------------------------------------------------
 
 import * as Xm from "./Xm.js"
+import * as Empty32 from "./Empty32.js"
 import * as Pokey from "./Pokey.js"
 import * as Cartridge from "./Cartridge.js"
 import * as Riot from "./Riot.js"
@@ -211,6 +212,9 @@ function memory_Reset() {
 // Read
 // ----------------------------------------------------------------------------
 function _memory_Read(address) {
+  if ((address & 0xfffe) == 0x0410 && Empty32.IsEnabled()) {
+    return Empty32.Read(address);
+  }
   //byte tmp_byte;
   var tmp_byte;
 
@@ -350,6 +354,11 @@ function memory_Write(address, data) {
     if (maria_write_fn) maria_write_fn(address, data);
   } else if (address >= TIM1T && address <= (T1024T | 0x8)) {
     memory_SyncRiot();
+  }
+
+  if ((address & 0xfffe) == 0x0410 && Empty32.IsEnabled()) {
+    Empty32.Write(address, data);
+    return;
   }
 
   if (cartridge_xm &&
