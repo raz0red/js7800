@@ -21,6 +21,7 @@ for f in $E/src/engine/*.c $E/src/mt32/*.c $E/src/gs/*.c empty32_glue.c; do
   emcc -std=gnu99 -O3 -DLA_GM_PARTIAL_CAP=40u $INC -c $f -o $O/e_$(basename $f .c).o
 done
 emcc -std=gnu99 -O2 $INC -Dfopen=empty32_fopen -c $E/src/platform/common/bankfile.c -o $O/e_bankfile.o
+emcc -std=gnu99 -O3 -c arm7800.c -o $O/arm7800.o
 for f in coretone/*.c BupChip.c; do emcc -c $f -o $O/b_$(basename $f .c).o; done
 
 emcc -O2 $O/*.o -o bupboop.js -s EXPORTED_FUNCTIONS="['_malloc','_free',\
@@ -29,5 +30,6 @@ emcc -O2 $O/*.o -o bupboop.js -s EXPORTED_FUNCTIONS="['_malloc','_free',\
 '_bupchip_GetFlags','_bupchip_SetFlags','_bupchip_GetVolumeValue','_bupchip_SetVolumeValue',\
 '_bupchip_GetCurrentSong','_bupchip_SetCurrentSong','_bupchip_Unpack',\
 '_empty32_Reset','_empty32_Write','_empty32_IsFull','_empty32_Render','_empty32_GetDropped','_empty32_GetMode',\
-'_empty32_Command','_empty32_Data','_empty32_PlayerStatus','_empty32_Meter','_empty32_GetSongLen']"
+'_empty32_Command','_empty32_Data','_empty32_PlayerStatus','_empty32_Meter','_empty32_GetSongLen',\
+'_arm_Rom','_arm_CpuRam','_arm_MariaRam','_arm_Param','_arm_Start','_arm_Call','_arm_Window','_arm_WindowAt','_arm_WindowLen','_arm_Insns','_arm_Bad']"
 cp bupboop.js bupboop.wasm ../site/deploy/js/

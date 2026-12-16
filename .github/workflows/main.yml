@@ -109,6 +109,16 @@ jobs:
         FOLDER: site/deploy
         TARGET_FOLDER: empty32
 
+    - name: Deploy to GitHub pages (arm3d)
+      uses: JamesIves/github-pages-deploy-action@releases/v3
+      if: github.event_name == 'push' && github.ref == 'refs/heads/arm3d'
+      with:
+        ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+        BASE_BRANCH: arm3d
+        BRANCH: gh-pages
+        FOLDER: site/deploy
+        TARGET_FOLDER: arm3d
+
     - name: Deploy to GitHub pages (tia)
       uses: JamesIves/github-pages-deploy-action@releases/v3
       if: github.event_name == 'push' && github.ref == 'refs/heads/tia'

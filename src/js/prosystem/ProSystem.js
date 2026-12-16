@@ -29,6 +29,7 @@ import * as Sound from "./Sound.js"
 import * as Pokey from "./Pokey.js"
 import * as Xm from "./Xm.js"
 import * as Empty32 from "./Empty32.js"
+import * as Arm from "./Arm.js"
 import * as Memory from "./Memory.js"
 import * as Cartridge from "./Cartridge.js"
 import * as Maria from "./Maria.js"
@@ -118,6 +119,7 @@ function prosystem_Reset(postResetCallback) {
     Pokey.Reset();
     Xm.Reset();
     Empty32.Reset();
+    Arm.Reset();
 
     Memory.Reset();
     // The frame starts at line 1, inside VBLANK

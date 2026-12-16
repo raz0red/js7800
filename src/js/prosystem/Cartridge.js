@@ -129,6 +129,7 @@ var cartridge_pokey800 = false;
 /* SOUPER-specific stuff, used for "Rikki & Vikki" */
 var cartridge_bupchip = false;
 var cartridge_empty32 = false;
+var cartridge_arm = false;
 var cartridge_souper_chr_bank = new Array(2);
 var cartridge_souper_mode = 0;
 var cartridge_souper_ram_page_bank = new Array(2);
@@ -344,6 +345,7 @@ function cartridge_ReadHeader(header) {
   cartridge_mirror_ram = (header[54] & 0x80) && !(header[54] & 0x1c) ? true : false;
   cartridge_bupchip = false;
   cartridge_empty32 = (header[63] & 2) ? true : false; // test only
+  cartridge_arm = (header[63] & 4) ? true : false; // test only
 
   // Wii: Updates to header interpretation
   //byte ct1 = header[54];
@@ -1051,6 +1053,10 @@ function SetForceDualAnalog(force) {
   cartridge_force_dualanalog = !!force;
 }
 
+function IsArm() {
+  return cartridge_arm;
+}
+
 function IsEmpty32() {
   return cartridge_empty32;
 }
@@ -1252,6 +1258,7 @@ export {
   IsComposite,
   IsBupChip,
   IsEmpty32,
+  IsArm,
   GetFlags,
   GetHblank,
   GetLeftSwitch,
