@@ -2,7 +2,10 @@
 # Builds bupboop.js/.wasm (BupChip + EMPTY-32). Run from the repo root:
 #   docker run --rm -v "<repo>:/src" -w /src/bupboop emscripten/emsdk:3.1.8 sh build.sh
 set -e
-E=../synth
+S=../synth
+# The synth as it would run on an RP2354A (520K RAM): 40 partials and smaller pools. The engine's code is not changed.
+E=/tmp/synth; rm -rf $E; cp -r $S $E
+sed -i 's/^#define LA_PARTIALS .*/#define LA_PARTIALS 40u/; s/^#define LA_STR_RINGS .*/#define LA_STR_RINGS 16u/; s/^#define LA_QX_READERS .*/#define LA_QX_READERS 20u/' $E/src/engine/la_config.h
 O=/tmp/obj; mkdir -p $O
 {
   echo 'static const unsigned char empty32_bank[] = {'
@@ -15,7 +18,7 @@ O=/tmp/obj; mkdir -p $O
 
 INC="-I$O -I$E/src/engine -I$E/src/mt32 -I$E/src/gs -I$E/src/platform/common -I$E/tables"
 for f in $E/src/engine/*.c $E/src/mt32/*.c $E/src/gs/*.c empty32_glue.c; do
-  emcc -std=gnu99 -O3 $INC -c $f -o $O/e_$(basename $f .c).o
+  emcc -std=gnu99 -O3 -DLA_GM_PARTIAL_CAP=40u $INC -c $f -o $O/e_$(basename $f .c).o
 done
 emcc -std=gnu99 -O2 $INC -Dfopen=empty32_fopen -c $E/src/platform/common/bankfile.c -o $O/e_bankfile.o
 for f in coretone/*.c BupChip.c; do emcc -c $f -o $O/b_$(basename $f .c).o; done

@@ -25,7 +25,7 @@ static bankfile_t bankf;
 
 static uint8_t  meter_ch;
 static int      packed, lits, need, copy;       /* unpacking a song */
-static int      to_bank, play_voice = -1;
+static int      to_bank, pending, watched;      /* pending: the command whose sound number comes next */
 static uint32_t dist;
 static uint8_t  hyb_timbre[HYB_N * 246];
 static uint8_t  hyb_on[HYB_N];
@@ -65,7 +65,7 @@ int empty32_Reset(void)
     fifo_head = fifo_tail = credit = dropped = 0;
     song_len = meter_ch = 0;
     bank_len = to_bank = 0;
-    play_voice = -1;
+    pending = watched = 0;
     sounds_stop();
     playing = paused = 0;
     player_vol = 127;
@@ -90,15 +90,20 @@ void empty32_Write(uint8_t b)
  *       (n & 127) + 4 bytes from a distance (2 bytes, low first) back
  *   $07 new sound bank: its bytes follow on the data port (empty32_sounds.h)
  *   $10-$1F channel for the meter   $80-$FF music volume
- *   $20-$23 play a sound on voice 0-3: the next command byte is its number
- *   $28-$2B stop voice 0-3 */
+ *   $20 play a sound   $21 stop it   $22 stop all sounds   $23 watch it (status bit 0)
+ *       $20, $21 and $23: the next command byte is the sound's number */
 void empty32_Command(uint8_t c)
 {
-    if (play_voice >= 0) { sound_play(play_voice, c); play_voice = -1; }
+    if (pending) {
+        if (pending == 0x20) sound_play(c);
+        else if (pending == 0x21) sound_stop(c);
+        else watched = c;
+        pending = 0;
+    }
     else if (c & 0x80) player_vol = c & 127;
     else if ((c & 0xF0) == 0x10) meter_ch = c & 15;
-    else if ((c & 0xFC) == 0x20) play_voice = c & 3;
-    else if ((c & 0xFC) == 0x28) voice[c & 3].on = 0;
+    else if (c == 0x22) sounds_stop();
+    else if (c == 0x20 || c == 0x21 || c == 0x23) pending = c;
     else switch (c) {
         case 0: playing = paused = 0; all_off(); break;
         case 1: player_start(0); break;
@@ -129,12 +134,10 @@ void empty32_Data(uint8_t b)
     else lits = b + 1;
 }
 
-/* bit 7 = playing, bit 6 = paused, bits 0-3 = voices sounding */
+/* bit 7 = song playing, bit 6 = paused, bit 0 = the watched sound is playing */
 int empty32_PlayerStatus(void)
 {
-    int s = (playing ? 0x80 : 0) | (paused ? 0x40 : 0);
-    for (int v = 0; v < VOICES; v++) if (voice[v].on) s |= 1 << v;
-    return s;
+    return (playing ? 0x80 : 0) | (paused ? 0x40 : 0) | (sound_on(watched) ? 1 : 0);
 }
 
 int empty32_Meter(void)

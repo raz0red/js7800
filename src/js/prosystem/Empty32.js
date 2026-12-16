@@ -8,9 +8,9 @@
 //   $0412 (W) command: 0 stop, 1 play once, 2 play looped, 3 pause, 4 resume,
 //             5 new song (the file follows on $0413), 6 the same, packed, $10-$1F meter channel,
 //             $80-$FF music volume
-//             7 new sound bank (follows on $0413), $20-$23 play a sound on voice 0-3
-//             (the next command byte is its number), $28-$2B stop voice 0-3
-//   $0412 (R) bit 7 = playing, bit 6 = paused, bits 0-3 = voices sounding
+//             7 new sound bank (follows on $0413), $20 play a sound, $21 stop it,
+//             $22 stop all, $23 watch it ($20, $21, $23: its number is the next byte)
+//   $0412 (R) bit 7 = song playing, bit 6 = paused, bit 0 = the watched sound plays
 //   $0413 (W) the MIDI file, byte by byte, no waiting
 //   $0413 (R) level of the meter channel, 0-255
 //

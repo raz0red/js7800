@@ -2,7 +2,8 @@
 
 [EMPTY-32](https://github.com/msaarna/empty32) by Mike Saarna as a cart sound device.
 GPL-2.0-only, see LICENSE and LICENSING.md.
-`src`, `tables` and `bank` are unmodified copies (commit f44b55d).
+`src`, `tables` and `bank` are unmodified copies (commit f44b55d). `bupboop/build.sh` sets 40 partials
+and smaller pools, as for an RP2354A (290K of RAM instead of 377K).
 
 The game can send MIDI bytes itself:
 
@@ -15,8 +16,8 @@ Or hand over a whole MIDI file, which the chip plays by itself:
 
 | Address | Access | What it does |
 |---|---|---|
-| `$0412` | write | Command: 0 stop, 1 play once, 2 play looped, 3 pause, 4 resume, 5 new song (the file follows on `$0413`), 6 the same, packed (see `bupboop/empty32_glue.c`), `$10`-`$1F` pick meter channel, `$80`-`$FF` music volume, 7 new sound bank (follows on `$0413`; format in `bupboop/empty32_sounds.h`), `$20`-`$23` play a sound on voice 0-3 (the next command byte is its number), `$28`-`$2B` stop voice 0-3 |
-| `$0412` | read | Bit 7: playing, bit 6: paused, bits 0-3: voices sounding |
+| `$0412` | write | Command: 0 stop, 1 play once, 2 play looped, 3 pause, 4 resume, 5 new song (the file follows on `$0413`), 6 the same, packed (see `bupboop/empty32_glue.c`), `$10`-`$1F` pick meter channel, `$80`-`$FF` music volume, 7 new sound bank (follows on `$0413`; format in `bupboop/empty32_sounds.h`), `$20` play a sound, `$21` stop it, `$22` stop all sounds, `$23` watch it (`$20`, `$21` and `$23`: its number is the next byte; the chip picks the voice) |
+| `$0412` | read | Bit 7: song playing, bit 6: paused, bit 0: the watched sound is playing |
 | `$0413` | write | The MIDI file, byte by byte, no waiting (128K at most) |
 | `$0413` | read | Meter level of the picked channel, 0-255 |
 

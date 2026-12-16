@@ -5,13 +5,15 @@
  *   9 bytes each: offset (3, from the bank's start), samples (3), rate in Hz (2), low byte first; start step (1)
  *   the sounds: IMA ADPCM, 4 bits a sample, low nibble first, each from predictor 0 */
 #define BANK_MAX (256 * 1024)
-#define VOICES   4
+#define VOICES   8
+#define SAME_MAX 2              /* one sound at most this often at once */
 
-typedef struct { uint32_t pos, left, rate, frac; int pred, step, last, nib, on; } voice_t;
+typedef struct { uint32_t pos, left, rate, frac, age; int pred, step, last, nib, on, n; } voice_t;
 
 static uint8_t  bank[BANK_MAX];
 static uint32_t bank_len;
 static voice_t  voice[VOICES];
+static uint32_t voice_age;
 
 static const int16_t ima_step[89] = {
     7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
@@ -22,9 +24,28 @@ static const int8_t ima_index[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
 
 static void sounds_stop(void) { memset(voice, 0, sizeof voice); }
 
-static void sound_play(int v, int n)
+static int sound_on(int n)
 {
-    voice_t *o = &voice[v];
+    int c = 0;
+    for (int v = 0; v < VOICES; v++) c += voice[v].on && voice[v].n == n;
+    return c;
+}
+
+static void sound_stop(int n)
+{
+    for (int v = 0; v < VOICES; v++) if (voice[v].n == n) voice[v].on = 0;
+}
+
+/* The chip picks the voice: a free one, else the oldest; the sound's own oldest when it plays SAME_MAX times already */
+static void sound_play(int n)
+{
+    int same = sound_on(n) >= SAME_MAX, best = -1;
+    for (int v = 0; v < VOICES; v++) {
+        if (!same && !voice[v].on) { best = v; break; }
+        if (same && !(voice[v].on && voice[v].n == n)) continue;
+        if (best < 0 || (int32_t)(voice[v].age - voice[best].age) < 0) best = v;
+    }
+    voice_t *o = &voice[best];
     uint32_t e = 1 + (uint32_t)n * 9;
     o->on = 0;
     if (!bank_len || n >= bank[0] || e + 9 > bank_len) return;
@@ -35,6 +56,8 @@ static void sound_play(int v, int n)
     memset(o, 0, sizeof *o);
     o->pos = pos; o->left = left; o->rate = rate; o->on = left > 0;
     o->step = d[8] > 88 ? 88 : d[8];
+    o->n = n;
+    o->age = ++voice_age;
 }
 
 static void voice_next(voice_t *o)
