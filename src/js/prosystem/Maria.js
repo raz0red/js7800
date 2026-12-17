@@ -111,6 +111,7 @@ var dr = false;
 var nmi = false;
 // banksets changes
 var banksets = false;
+var arm = false;
 var maria_read = false;
 var souper = false;
 
@@ -588,7 +589,7 @@ function maria_Reset() {
 //uint maria_RenderScanline() {
 function maria_RenderScanline(maria_scanline) {
   // banksets changes
-  if (banksets) maria_read = true;
+  if (banksets || arm) maria_read = true;
 
 
   maria_cycles = 0;
@@ -625,7 +626,7 @@ function maria_RenderScanline(maria_scanline) {
   }
 
   // banksets changes
-  if (banksets) maria_read = false;
+  if (banksets || arm) maria_read = false;
 
   return maria_cycles;
 }
@@ -671,10 +672,11 @@ function GetSlowFetches() {
 Events.addListener(
   new Events.Listener("onCartridgeLoaded", function(cart) {
     // banksets changes
-    dr = !cart.IsXmEnabled() && !cart.IsBanksets() && cart.GetType() !== cart.CARTRIDGE_TYPE_SOUPER;
+    dr = !cart.IsXmEnabled() && !cart.IsBanksets() && !cart.IsArm() && cart.GetType() !== cart.CARTRIDGE_TYPE_SOUPER;
     console.log("Maria RAM Direct: " + dr);
     // banksets changes
     banksets = cart.IsBanksets();
+    arm = cart.IsArm(); // its window
     souper = cart.GetType() == Cart.CARTRIDGE_TYPE_SOUPER;
   }));
 

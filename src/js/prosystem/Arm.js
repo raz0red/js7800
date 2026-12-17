@@ -54,8 +54,12 @@ function call(cmd) {
   win = M._arm_Window();
   winAt = M._arm_WindowAt();
   winEnd = winAt + M._arm_WindowLen();
-  start = now();
-  length = cycles * LINES / CLOCK;
+  // an interrupt's call ($80 up) while the main one runs: that one takes longer
+  if (cmd >= 0x80 && busy()) length += cycles * LINES / CLOCK;
+  else {
+    start = now();
+    length = cycles * LINES / CLOCK;
+  }
 }
 
 function IsEnabled() { return enabled; }

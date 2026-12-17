@@ -268,7 +268,7 @@ function _memory_Read(address) {
         return memory_souper_ram[memory_souper_GetRamAddress(address)];
 
       // banksets changes
-      if (maria_read) {
+      if (maria_read && cartridge_banksets) {
         if (cartridge_halt_banked_ram && (address >= 16384 && address <= 32767)) {
           return maria_memory_ram[address];
         }
