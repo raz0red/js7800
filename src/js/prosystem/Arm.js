@@ -41,11 +41,11 @@ function call(cmd) {
     h[m + i] = maria[0x4000 + i];
   }
   var cycles = M._arm_Call(cmd) >>> 0;
+  for (i = 0; i < 16384; i++) {
+    if (h[m + i] !== maria[0x4000 + i]) maria[0x4000 + i] = h[m + i];
+    if (h[c + i] !== ram[0x4000 + i]) ram[0x4000 + i] = h[c + i];
+  }
   if (cmd < 0x80) {
-    for (i = 0; i < 16384; i++) {
-      if (h[m + i] !== maria[0x4000 + i]) maria[0x4000 + i] = h[m + i];
-      if (h[c + i] !== ram[0x4000 + i]) ram[0x4000 + i] = h[c + i];
-    }
     stats.calls++;
     stats.cycles += cycles;
     stats.insns += M._arm_Insns();
