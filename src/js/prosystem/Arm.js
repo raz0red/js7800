@@ -5,7 +5,7 @@
 //   (commands $80-$FF leave the parameters and results alone: for interrupts)
 //
 // Enabled by bit 2 of .a78 header byte 63. On the real cart this chip would hold the ROM and the cart RAM itself; here
-// it gets a copy before each call, and what it changed in Maria's RAM is copied back. The call runs at once, but reads
+// it gets a copy before each call, and what it changed in that RAM is copied back. The call runs at once, but reads
 // as "running" for as long as it would take the real chip.
 
 import * as Cartridge from "./Cartridge.js"
@@ -28,7 +28,7 @@ function Reset() {
   console.log("Cart ARM: " + (enabled ? "on" : "no program"));
 }
 
-function now() { return ProSystem.GetFrame() * 262 + ProSystem.GetMariaScanline(); }
+function now() { return ProSystem.GetFrame() * 262 + ProSystem.GetMariaScanline() + ProSystem.GetCycles() / 454; }
 function busy() {
   if (length && (now() - start + LINES) % LINES >= length) length = 0;
   return length > 0;
@@ -41,8 +41,11 @@ function call(cmd) {
     h[m + i] = maria[0x4000 + i];
   }
   var cycles = M._arm_Call(cmd) >>> 0;
-  if (cycles > 2000) {
-    for (i = 0; i < 16384; i++) if (h[m + i] !== maria[0x4000 + i]) maria[0x4000 + i] = h[m + i];
+  if (cmd < 0x80) {
+    for (i = 0; i < 16384; i++) {
+      if (h[m + i] !== maria[0x4000 + i]) maria[0x4000 + i] = h[m + i];
+      if (h[c + i] !== ram[0x4000 + i]) ram[0x4000 + i] = h[c + i];
+    }
     stats.calls++;
     stats.cycles += cycles;
     stats.insns += M._arm_Insns();
