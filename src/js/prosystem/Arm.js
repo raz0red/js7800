@@ -1,7 +1,8 @@
 // An ARM in the cart that runs the game's own code. TEST ONLY; see bupboop/arm7800.c.
 //
-//   $0414 (W) a parameter byte
+//   $0414 (W) a parameter byte                              (R) the next result byte
 //   $0415 (W) call the cart's ARM program with this command   (R) bit 7: still running
+//   (commands $80-$FF leave the parameters and results alone: for interrupts)
 //
 // Enabled by bit 2 of .a78 header byte 63. On the real cart this chip would hold the ROM and the cart RAM itself; here
 // it gets a copy before each call, and what it changed in Maria's RAM is copied back. The call runs at once, but reads
@@ -57,7 +58,7 @@ function call(cmd) {
 function IsEnabled() { return enabled; }
 function IsWindow(address) { return win !== 0 && address >= winAt && address < winEnd; }
 function ReadWindow(address) { return window.Module.HEAPU8[win + address - winAt]; }
-function Read(address) { return address == 0x0415 && busy() ? 0x80 : 0; }
+function Read(address) { return address == 0x0414 ? window.Module._arm_Result() : busy() ? 0x80 : 0; }
 function Write(address, data) {
   if (address == 0x0414) window.Module._arm_Param(data);
   else call(data);

@@ -1,7 +1,11 @@
 /* An ARM in the cart that runs the game's own code. TEST ONLY; the addresses are placeholders.
  *
  *   $0414 (W) a parameter byte        $0415 (W) call the program with this command
+ *   $0414 (R) the next result byte
  *                                     $0415 (R) bit 7: still running
+ *
+ * A call ends the parameters and starts new results. Commands $80-$FF do neither: an interrupt can make such a call
+ * while the main program is sending parameters or reading results.
  *
  * The program is in the game ROM, at the start of a 16K bank of the file:
  *   "ARM7800\0"  load address  size  entry  (32 bits each, low byte first), then the program
@@ -46,6 +50,16 @@ uint8_t *arm_Window(void)   { uint32_t w = word(ram + 24); return w >= RAM_AT &&
 uint32_t arm_WindowAt(void) { return word(ram + 28); }
 uint32_t arm_WindowLen(void){ return word(ram + 32); }
 
+/* The next byte of the results the last call left */
+static uint32_t result;
+uint32_t arm_Result(void)
+{
+    uint32_t w = word(ram + 36), o = w - RAM_AT + result;
+    if (!w || o >= RAM_SIZE) return 0;
+    result++;
+    return ram[o];
+}
+
 int arm_Start(void)
 {
     entry = 0; params = 0; bad = 0;
@@ -67,7 +81,7 @@ static inline uint8_t *at(uint32_t a, uint32_t n)
     uint32_t o = a - RAM_AT;
     if (o < RAM_SIZE) return ram + o;
     o = a - ROM_AT;
-    if (o + n <= rom_len) {
+    if (o < rom_len && n <= rom_len - o) {
         uint32_t l = o >> 3, s = l & 1023;
         if (tag[0][s] == l + 1) lru[s] = 1;
         else if (tag[1][s] == l + 1) lru[s] = 0;
@@ -86,8 +100,7 @@ uint32_t arm_Call(uint32_t cmd)
 {
     if (!entry) return 0;
     uint32_t r[16] = { 0 }, pc, nz = 1, c = 0, v = 0;      /* nz: N and Z from the last result */
-    set(API + 20, params);
-    params = 0;
+    if (cmd < 0x80) { set(API + 20, params); params = result = 0; }
     insns = cycles = 0;
     r[0] = API; r[1] = cmd; r[13] = RAM_AT + RAM_SIZE; r[14] = STOP | 1;
     pc = entry & ~1u;
