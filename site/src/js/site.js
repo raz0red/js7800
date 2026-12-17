@@ -145,8 +145,15 @@ function createFullscreenSelect() {
   return fsSelectSel;
 }
 
+// Request parameters (cart must be the last one: its value runs to the end of the URL)
+//   twinstick=1  force twin stick (dual analog) mode, as the "Force twin stick" setting
 function handleRequestParameters() {
   var main = js7800.Main;
+
+  var twin = (getRequestParameter("twinstick") || "").toLowerCase();
+  if (twin === "1" || twin === "true") {
+    js7800.Cartridge.SetForceDualAnalog(true);
+  }
 
   // ROM list
   var rlist = getRequestParameter("cartlist");
