@@ -23,7 +23,7 @@ Or hand over a whole MIDI file, which the chip plays by itself:
 
 A CC 111 in the file marks the loop point; without one the song loops to its start.
 
-Enabled by bit 1 of .a78 header byte 63. The addresses and the bit are placeholders.
+Enabled by a label in the ROM: the 8 bytes `EMPTY32` 0, anywhere (no header value). A game finds the chip itself: `$0411` reads `$32`. The addresses are placeholders.
 Bytes sent to `$0410` go through a 256-byte buffer to the synth at MIDI speed (31250 baud, about 52 bytes a frame).
 
 - Build the wasm (BupChip + EMPTY-32): see `bupboop/build.sh`

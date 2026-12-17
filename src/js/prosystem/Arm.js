@@ -4,7 +4,7 @@
 //   $0415 (W) call the cart's ARM program with this command   (R) bit 7: still running
 //   (commands $80-$FF leave the parameters and results alone: for interrupts)
 //
-// Enabled by bit 2 of .a78 header byte 63. On the real cart this chip would hold the ROM and the cart RAM itself; here
+// Enabled by the program itself: "ARM7800" 0 at the start of a 16K bank (no header value). On the real cart this chip would hold the ROM and the cart RAM itself; here
 // it gets a copy before each call, and what it changed in that RAM is copied back. The call runs at once, but reads
 // as "running" for as long as it would take the real chip.
 

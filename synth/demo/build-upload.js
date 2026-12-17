@@ -53,7 +53,7 @@ h.write('EMPTY-32 Player Test', 17, 'latin1');
 h.writeUInt32BE(rom.length, 49);
 h[54] = 0x02;           // SuperGame bank switching
 h[55] = h[56] = 1;      // joysticks
-h[63] = 0x02;           // EMPTY-32 (placeholder bit)
+{ const at = rom.indexOf(Buffer.alloc(256, 0xFF)); if (at < 0 || at >= rom.length - 0x4000) throw new Error('no room for the label'); rom.write('EMPTY32\0', at + 128, 'latin1'); } // the label emulators look for (no header value)
 h.write('ACTUAL CART DATA STARTS HERE', 100, 'latin1');
 fs.writeFileSync(outFile, Buffer.concat([h, rom]));
 console.log(`${outFile}: ${rom.length / 1024}K, song ${song.length} bytes`);

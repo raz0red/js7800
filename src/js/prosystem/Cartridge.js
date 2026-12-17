@@ -265,6 +265,24 @@ function cartridge_SetTypeBySize(size) {
 }
 
 // ----------------------------------------------------------------------------
+// FindChips: the cart's own chips, by the labels in its ROM (test only):
+//   "ARM7800" 0 at the start of a 16K bank: the program of an ARM
+//   "EMPTY32" 0 anywhere: it can use the EMPTY-32 synth
+// ----------------------------------------------------------------------------
+function cartridge_FindChips() {
+  var has = function (label, step) {
+    for (var at = 0; at + 8 <= cartridge_size; at += step) {
+      var i = 0;
+      while (i < 7 && cartridge_buffer[at + i] === label.charCodeAt(i)) i++;
+      if (i === 7 && cartridge_buffer[at + 7] === 0) return true;
+    }
+    return false;
+  };
+  cartridge_arm = has("ARM7800", 16384);
+  cartridge_empty32 = has("EMPTY32", 1);
+}
+
+// ----------------------------------------------------------------------------
 // ReadHeader
 // ----------------------------------------------------------------------------
 //static void cartridge_ReadHeader(const byte* header) {
@@ -344,8 +362,6 @@ function cartridge_ReadHeader(header) {
   // RAM, ROM or bank 6 at $4000 (bits 2-4) win over mirror RAM
   cartridge_mirror_ram = (header[54] & 0x80) && !(header[54] & 0x1c) ? true : false;
   cartridge_bupchip = false;
-  cartridge_empty32 = (header[63] & 2) ? true : false; // test only
-  cartridge_arm = (header[63] & 4) ? true : false; // test only
 
   // Wii: Updates to header interpretation
   //byte ct1 = header[54];
@@ -568,6 +584,7 @@ function cartridge_Load(data, size) {
   }
 
   //cartridge_digest = hash_Compute(cartridge_buffer, cartridge_size);
+  cartridge_FindChips();
   cartridge_digest = md5(hashstr);
   console.log("cartridge_digest: %s", cartridge_digest);
 

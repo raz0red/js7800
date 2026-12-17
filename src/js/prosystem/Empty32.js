@@ -1,5 +1,5 @@
 // EMPTY-32 (MT-32 / GM synth by Mike Saarna) as a cart sound device. TEST ONLY.
-// The addresses and the header bit are placeholders, not an agreed standard.
+// The addresses are placeholders, not an agreed standard.
 //
 //   $0410 (W) MIDI data byte
 //   $0411 (R) status: bit 7 = buffer full, bits 0-6 = $32 (id)
@@ -14,7 +14,7 @@
 //   $0413 (W) the MIDI file, byte by byte, no waiting
 //   $0413 (R) level of the meter channel, 0-255
 //
-// Enabled by bit 1 of .a78 header byte 63 (bit 0 is the XM).
+// Enabled by a label in the ROM: "EMPTY32" 0, anywhere (no header value).
 // The engine is in the same wasm as the BupChip (bupboop/empty32_glue.c).
 
 import * as Cartridge from "./Cartridge.js"
