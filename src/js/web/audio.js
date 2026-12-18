@@ -7,7 +7,7 @@ var DEFAULT_SAMPLE_RATE = 31440; // match default rate to NTSC
 // The emulator is paced by its own timer, the sound card by its clock: any
 // difference lets the queue grow until it holds the whole ring (~0.5s late,
 // then garbled when the head laps the tail). Cap the queued samples.
-var NODE_SIZE = 2048;
+var NODE_SIZE = 4096;    // (85 ms a block: a slow frame on the main thread, e.g. a new wave with the cart's ARM busy, no longer leaves the card with nothing to play; was 2048)
 var MAX_QUEUED = NODE_SIZE * 3;
 var TRIM_TO = NODE_SIZE * 2;
 

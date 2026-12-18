@@ -36,15 +36,19 @@ static uint32_t drv_len, drv_need;
 static int      to_drv, drv_on;
 static uint64_t drv_cycles, drv_samples;        /* (its load: ARM cycles per second of sound) */
 
-/* The driver's commands keep the game's timing: each one stamped with the frame it came in (empty32_Frame, once a
- * frame), played that far apart as the sound is made, DRV_LAG frames behind (the sound is made in blocks: sent between
- * two of them, a sequence's steps would all land at once) */
-#define DRV_LAG  3
+/* The driver's commands keep the game's spacing: each one stamped with the frame it came in (empty32_Frame, once a
+ * frame) and played that many frames after the one before it, as the sound is made (in blocks: sent between two of
+ * them, a sequence's steps would otherwise land at once). A command with nothing before it for a second plays at once.
+ * The emulator's frames are never compared with the sound card's clock: they run in stalls and bursts (a new wave) */
 #define DRV_Q    256
+#define DRV_GAP  60                             /* (frames: a longer pause starts a new sequence) */
+#define DRV_BACK 0.25                           /* (seconds: more queued than this, the gaps are dropped to catch up) */
 static struct { uint32_t frame; uint8_t cmd, n; } drv_q[DRV_Q];
 static uint32_t drv_qh, drv_qt, drv_frame;
-static double   drv_pf;                         /* the frame the sound being made is at */
-static int      drv_pf_set;
+static double   drv_t;                          /* samples the driver has made */
+static double   drv_last_t;                     /* when the last command played (samples) */
+static uint32_t drv_last_f;                     /* its frame */
+static int      drv_have_last;
 void empty32_Frame(void) { drv_frame++; }
 static void drv_queue(uint8_t cmd, uint8_t n)
 {
@@ -52,10 +56,23 @@ static void drv_queue(uint8_t cmd, uint8_t n)
     drv_q[drv_qh % DRV_Q].frame = drv_frame; drv_q[drv_qh % DRV_Q].cmd = cmd; drv_q[drv_qh % DRV_Q].n = n; drv_qh++;
 }
 static void d_param(uint8_t b); static uint32_t d_call(uint32_t cmd);
-static void drv_due(void)                       /* the commands due by now */
+/* when the next command plays (samples), or -1: none */
+static double drv_next(double spf)
 {
-    while (drv_qt != drv_qh && (double)drv_q[drv_qt % DRV_Q].frame <= drv_pf) {
-        uint8_t c = drv_q[drv_qt % DRV_Q].cmd, n = drv_q[drv_qt % DRV_Q].n; drv_qt++;
+    if (drv_qt == drv_qh) return -1;
+    uint32_t fr = drv_q[drv_qt % DRV_Q].frame, d = fr - drv_last_f;
+    double at = drv_t;
+    if (drv_have_last && d < DRV_GAP) at = drv_last_t + d * spf;
+    if (at < drv_t) at = drv_t;                                         /* (late: now) */
+    if (at > drv_t + DRV_BACK * spf * 60) at = drv_t;                  /* (far behind the game: catch up) */
+    return at;
+}
+static void drv_due(double spf)                 /* the commands due by now */
+{
+    double at;
+    while ((at = drv_next(spf)) >= 0 && at <= drv_t) {
+        uint8_t c = drv_q[drv_qt % DRV_Q].cmd, n = drv_q[drv_qt % DRV_Q].n;
+        drv_last_f = drv_q[drv_qt % DRV_Q].frame; drv_last_t = at; drv_have_last = 1; drv_qt++;
         if (c == 1) d_param(n);
         drv_cycles += d_call(c);
     }
@@ -137,7 +154,7 @@ int empty32_Reset(void)
     fifo_head = fifo_tail = credit = dropped = 0;
     song_len = meter_ch = 0;
     bank_len = to_bank = 0;
-    to_drv = drv_on = 0; drv_len = drv_need = 0; drv_qh = drv_qt = 0; drv_pf_set = 0;
+    to_drv = drv_on = 0; drv_len = drv_need = 0; drv_qh = drv_qt = 0; drv_t = drv_last_t = 0; drv_have_last = 0;
     pending = watched = 0;
     sounds_stop();
     playing = paused = 0;
@@ -276,23 +293,18 @@ float *empty32_Render(int n, int rate)
         for (phase += step; phase >= 1.0; phase -= 1.0) next_frame();
     }
     if (drv_on) {                                       /* the driver's sound, mixed in (mono), its commands on time */
-        double fps = 60.0, per = fps / rate;            /* (frames a sample) */
-        double now = (double)drv_frame - DRV_LAG;      /* (where the sound should be: resynced if far off) */
-        if (!drv_pf_set || now > drv_pf + 8 || drv_pf > now + 8) { drv_pf = now; drv_pf_set = 1; }
+        double spf = rate / 60.0;                       /* (samples a frame) */
         for (int i = 0; i < n; ) {
-            drv_due();
+            drv_due(spf);
             int k = n - i > 1024 ? 1024 : n - i;
-            if (drv_qt != drv_qh) {                     /* (up to the next command's time) */
-                double left = ((double)drv_q[drv_qt % DRV_Q].frame - drv_pf) / per;
-                int m = left < 1 ? 1 : (int)(left + 0.999);
-                if (m < k) k = m;
-            }
+            double at = drv_next(spf);                  /* (up to the next command's time) */
+            if (at >= 0) { double left = at - drv_t; int m = left < 1 ? 1 : (int)(left + 0.999); if (m < k) k = m; }
             d_param((uint8_t)k); d_param((uint8_t)(k >> 8)); d_param((uint8_t)rate); d_param((uint8_t)(rate >> 8));
             drv_cycles += d_call(2);
             const int16_t *p = (const int16_t *)d_result();
             for (int j = 0; j < k; j++) { float v = p[j] * DRV_GAIN; out[(i + j) * 2] += v; out[(i + j) * 2 + 1] += v; }
             i += k;
-            drv_pf += k * per;
+            drv_t += k;
         }
     }
     drv_samples += (uint64_t)n;
