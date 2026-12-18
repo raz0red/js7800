@@ -94,6 +94,8 @@ function init() {
     docElement.addEventListener("drop", resumeFunc);
     docElement.addEventListener("dragdrop", resumeFunc);
     window.addEventListener("gamepadconnected", resumeFunc);
+    // (for the site: a cart from the link waits for this; a gamepad alone cannot start sound in a browser)
+    window.js7800AudioRunning = function () { return audioCtx.state === "running"; };
   }
 }
 

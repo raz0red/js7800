@@ -166,10 +166,18 @@ function handleRequestParameters() {
   // looked for when the cart loads; up to 10 s)
   var rom = getRequestParameterToEnd("cart");
   if (rom) {
-    var tries = 0;
+    // ... and once sound runs: a browser starts it only on a click or a key (not a gamepad), so a game that plays
+    // sound at once (a jingle) would play it to nobody; until then a message asks for one
+    var tries = 0, msg = null;
     var go = function () {
-      if ((window.Module && window.Module.calledRun) || ++tries > 200) loadFromUrl(rom);
-      else setTimeout(go, 50);
+      if (!(window.Module && window.Module.calledRun) && ++tries <= 200) { setTimeout(go, 50); return; }
+      if (window.js7800AudioRunning && !window.js7800AudioRunning()) {
+        if (msg === null) msg = showMessage("Click or press a key to start");
+        setTimeout(go, 50);
+        return;
+      }
+      if (msg !== null) hideMessage(msg, 0);
+      loadFromUrl(rom);
     };
     go();
   }
