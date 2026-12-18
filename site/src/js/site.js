@@ -162,10 +162,16 @@ function handleRequestParameters() {
   }
   romList.loadListFromUrl(rlist);
 
-  // ROM
+  // ROM (after bupboop.js has started: the cart's chips, the ARM and the EMPTY-32, are in it and are
+  // looked for when the cart loads; up to 10 s)
   var rom = getRequestParameterToEnd("cart");
   if (rom) {
-    loadFromUrl(rom);
+    var tries = 0;
+    var go = function () {
+      if ((window.Module && window.Module.calledRun) || ++tries > 200) loadFromUrl(rom);
+      else setTimeout(go, 50);
+    };
+    go();
   }
 }
 
