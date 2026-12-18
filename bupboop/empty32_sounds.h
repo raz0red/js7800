@@ -6,7 +6,7 @@
  *   the sounds: QOAX streams of 2, 3 or mixed bits (tools/qoax; a .qx file without its 24-byte header), decoded by
  *   the engine's la_qoax.c. 8 bytes must follow the last one. */
 #include "la_qoax.h"
-#define BANK_MAX (256 * 1024)
+#define BANK_MAX (512 * 1024)     /* (the planned chip: an STM32H743, 1 MB of RAM) */
 #define VOICES   8
 #define SAME_MAX 2              /* one sound at most this often at once */
 
