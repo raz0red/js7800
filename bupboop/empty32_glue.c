@@ -35,6 +35,30 @@ static uint8_t  drv[DRV_MAX];
 static uint32_t drv_len, drv_need;
 static int      to_drv, drv_on;
 static uint64_t drv_cycles, drv_samples;        /* (its load: ARM cycles per second of sound) */
+
+/* The driver's commands keep the game's timing: each one stamped with the frame it came in (empty32_Frame, once a
+ * frame), played that far apart as the sound is made, DRV_LAG frames behind (the sound is made in blocks: sent between
+ * two of them, a sequence's steps would all land at once) */
+#define DRV_LAG  3
+#define DRV_Q    256
+static struct { uint32_t frame; uint8_t cmd, n; } drv_q[DRV_Q];
+static uint32_t drv_qh, drv_qt, drv_frame;
+static double   drv_pf;                         /* the frame the sound being made is at */
+static int      drv_pf_set;
+void empty32_Frame(void) { drv_frame++; }
+static void drv_queue(uint8_t cmd, uint8_t n)
+{
+    if (drv_qh - drv_qt >= DRV_Q) return;
+    drv_q[drv_qh % DRV_Q].frame = drv_frame; drv_q[drv_qh % DRV_Q].cmd = cmd; drv_q[drv_qh % DRV_Q].n = n; drv_qh++;
+}
+static void drv_due(void)                       /* the commands due by now */
+{
+    while (drv_qt != drv_qh && (double)drv_q[drv_qt % DRV_Q].frame <= drv_pf) {
+        uint8_t c = drv_q[drv_qt % DRV_Q].cmd, n = drv_q[drv_qt % DRV_Q].n; drv_qt++;
+        if (c == 1) snd_Param(n);
+        drv_cycles += snd_Call(c);
+    }
+}
 static void drv_install(void)
 {
     uint8_t *r = snd_Rom(drv_len);
@@ -87,7 +111,7 @@ int empty32_Reset(void)
     fifo_head = fifo_tail = credit = dropped = 0;
     song_len = meter_ch = 0;
     bank_len = to_bank = 0;
-    to_drv = drv_on = 0; drv_len = drv_need = 0;
+    to_drv = drv_on = 0; drv_len = drv_need = 0; drv_qh = drv_qt = 0; drv_pf_set = 0;
     pending = watched = 0;
     sounds_stop();
     playing = paused = 0;
@@ -120,13 +144,13 @@ void empty32_Command(uint8_t c)
     if (pending) {
         if (pending == 0x20) sound_play(c);
         else if (pending == 0x21) sound_stop(c);
-        else if (pending == 0x24) { if (drv_on) { snd_Param(c); drv_cycles += snd_Call(1); } }
+        else if (pending == 0x24) { if (drv_on) drv_queue(1, c); }
         else watched = c;
         pending = 0;
     }
     else if (c & 0x80) player_vol = c & 127;
     else if ((c & 0xF0) == 0x10) meter_ch = c & 15;
-    else if (c == 0x22) { sounds_stop(); if (drv_on) snd_Call(3); }
+    else if (c == 0x22) { sounds_stop(); if (drv_on) drv_queue(3, 0); }
     else if (c == 0x20 || c == 0x21 || c == 0x23 || c == 0x24) pending = c;
     else switch (c) {
         case 0: playing = paused = 0; all_off(); break;
@@ -225,15 +249,26 @@ float *empty32_Render(int n, int rate)
         }
         for (phase += step; phase >= 1.0; phase -= 1.0) next_frame();
     }
-    if (drv_on)                                         /* the driver's sound, mixed in (mono) */
+    if (drv_on) {                                       /* the driver's sound, mixed in (mono), its commands on time */
+        double fps = 60.0, per = fps / rate;            /* (frames a sample) */
+        double now = (double)drv_frame - DRV_LAG;      /* (where the sound should be: resynced if far off) */
+        if (!drv_pf_set || now > drv_pf + 8 || drv_pf > now + 8) { drv_pf = now; drv_pf_set = 1; }
         for (int i = 0; i < n; ) {
+            drv_due();
             int k = n - i > 1024 ? 1024 : n - i;
+            if (drv_qt != drv_qh) {                     /* (up to the next command's time) */
+                double left = ((double)drv_q[drv_qt % DRV_Q].frame - drv_pf) / per;
+                int m = left < 1 ? 1 : (int)(left + 0.999);
+                if (m < k) k = m;
+            }
             snd_Param((uint8_t)k); snd_Param((uint8_t)(k >> 8)); snd_Param((uint8_t)rate); snd_Param((uint8_t)(rate >> 8));
             drv_cycles += snd_Call(2);
             const int16_t *p = (const int16_t *)snd_ResultPtr();
             for (int j = 0; j < k; j++) { float v = p[j] * DRV_GAIN; out[(i + j) * 2] += v; out[(i + j) * 2 + 1] += v; }
             i += k;
+            drv_pf += k * per;
         }
+    }
     drv_samples += (uint64_t)n;
     return out;
 }

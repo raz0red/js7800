@@ -151,6 +151,7 @@ var sample = new Array(MAX_BUFFER_SIZE);
 var ymBuffer = new Array(MAX_BUFFER_SIZE);
 
 function sound_Store() {
+  Empty32.Frame();                // (the sound chip's driver: its commands keep the game's timing)
   var pokey = (cartridge_pokey || xm_IsPokeyEnabled());
   var ym = xm_IsYmEnabled();
   var prosystem_frame = prosystem_GetFrame();

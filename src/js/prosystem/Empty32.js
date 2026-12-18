@@ -59,6 +59,11 @@ function Write(address, data) {
   }
 }
 
+// Once a frame: the driver's commands keep the game's timing (empty32_glue.c)
+function Frame() {
+  if (enabled && window.Module._empty32_Frame) window.Module._empty32_Frame();
+}
+
 // Interleaved stereo floats (-1..1)
 function Render(length, rate) {
   var ptr = window.Module._empty32_Render(length, rate);
@@ -68,4 +73,4 @@ function Render(length, rate) {
 // Another cart without the device must not keep the old one's sound
 Events.addListener(new Events.Listener("onCartridgeLoaded", Reset));
 
-export { Reset, IsEnabled, Read, Write, Render }
+export { Reset, IsEnabled, Read, Write, Render, Frame }
