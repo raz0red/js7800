@@ -228,3 +228,6 @@ uint32_t arm_Call(uint32_t cmd)
     }
     return cycles ? (uint32_t)cycles : 1;
 }
+
+/* The results' place (for a caller in this module: the sound chip's driver) */
+uint8_t *arm_ResultPtr(void) { uint32_t w = word(ram + 36); return w && w - RAM_AT < RAM_SIZE ? ram + (w - RAM_AT) : ram; }

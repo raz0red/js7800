@@ -23,6 +23,28 @@ static bankfile_t bankf;
 #include "empty32_player.h"
 #include "empty32_sounds.h"
 
+/* A driver the game uploads (command 8, its bytes on the data port): an ARM program, as the cart's (arm7800.c, here a
+ * second copy of it: snd_*), run beside the synth. "ARM7800" 0, load address, size, entry (32 bits each), the program.
+ * Its commands: 1 the game's (the next command byte, $24 n: n its parameter), 2 render (samples, rate: its 16-bit
+ * samples, the result), 3 reset. TEST ONLY: the planned chip's driver interface is not settled. */
+uint8_t *snd_Rom(uint32_t len); int snd_Start(void); void snd_Param(uint8_t b); uint32_t snd_Call(uint32_t cmd);
+uint8_t *snd_ResultPtr(void);
+#define DRV_MAX  (64 * 1024)
+#define DRV_GAIN (0.5f / 32768.0f)
+static uint8_t  drv[DRV_MAX];
+static uint32_t drv_len, drv_need;
+static int      to_drv, drv_on;
+static uint64_t drv_cycles, drv_samples;        /* (its load: ARM cycles per second of sound) */
+static void drv_install(void)
+{
+    uint8_t *r = snd_Rom(drv_len);
+    if (!r) return;
+    memcpy(r, drv, drv_len);
+    drv_on = snd_Start();
+    if (drv_on) snd_Call(3);
+    drv_cycles = drv_samples = 0;
+}
+
 static uint8_t  meter_ch;
 static int      packed, lits, need, copy;       /* unpacking a song */
 static int      to_bank, pending, watched;      /* pending: the command whose sound number comes next */
@@ -65,6 +87,7 @@ int empty32_Reset(void)
     fifo_head = fifo_tail = credit = dropped = 0;
     song_len = meter_ch = 0;
     bank_len = to_bank = 0;
+    to_drv = drv_on = 0; drv_len = drv_need = 0;
     pending = watched = 0;
     sounds_stop();
     playing = paused = 0;
@@ -97,13 +120,14 @@ void empty32_Command(uint8_t c)
     if (pending) {
         if (pending == 0x20) sound_play(c);
         else if (pending == 0x21) sound_stop(c);
+        else if (pending == 0x24) { if (drv_on) { snd_Param(c); drv_cycles += snd_Call(1); } }
         else watched = c;
         pending = 0;
     }
     else if (c & 0x80) player_vol = c & 127;
     else if ((c & 0xF0) == 0x10) meter_ch = c & 15;
-    else if (c == 0x22) sounds_stop();
-    else if (c == 0x20 || c == 0x21 || c == 0x23) pending = c;
+    else if (c == 0x22) { sounds_stop(); if (drv_on) snd_Call(3); }
+    else if (c == 0x20 || c == 0x21 || c == 0x23 || c == 0x24) pending = c;
     else switch (c) {
         case 0: playing = paused = 0; all_off(); break;
         case 1: player_start(0); break;
@@ -111,8 +135,9 @@ void empty32_Command(uint8_t c)
         case 3: if (playing) { paused = 1; all_off(); } break;
         case 4: paused = 0; break;
         case 5:
-        case 6: playing = paused = 0; all_off(); song_len = 0; packed = c == 6; lits = need = to_bank = 0; break;
-        case 7: sounds_stop(); bank_len = 0; to_bank = 1; break;
+        case 6: playing = paused = 0; all_off(); song_len = 0; packed = c == 6; lits = need = to_bank = to_drv = 0; break;
+        case 7: sounds_stop(); bank_len = 0; to_bank = 1; to_drv = 0; break;
+        case 8: drv_on = 0; drv_len = drv_need = 0; to_drv = 1; to_bank = 0; break;
     }
 }
 
@@ -120,6 +145,13 @@ static void song_byte(uint8_t b) { if (song_len < SONG_MAX) song[song_len++] = b
 
 void empty32_Data(uint8_t b)
 {
+    if (to_drv == 2) return;
+    if (to_drv) {
+        if (drv_len < DRV_MAX) drv[drv_len++] = b; else dropped++;
+        if (drv_len == 20) drv_need = 20 + (drv[12] | drv[13] << 8 | (uint32_t)drv[14] << 16 | (uint32_t)drv[15] << 24);
+        if (drv_need && drv_len >= drv_need) { to_drv = 2; drv_install(); }     /* (2: the rest of the upload ignored) */
+        return;
+    }
     if (to_bank) { if (bank_len < BANK_MAX) bank[bank_len++] = b; else dropped++; }
     else if (!packed) song_byte(b);
     else if (lits) { song_byte(b); lits--; }
@@ -193,5 +225,19 @@ float *empty32_Render(int n, int rate)
         }
         for (phase += step; phase >= 1.0; phase -= 1.0) next_frame();
     }
+    if (drv_on)                                         /* the driver's sound, mixed in (mono) */
+        for (int i = 0; i < n; ) {
+            int k = n - i > 1024 ? 1024 : n - i;
+            snd_Param((uint8_t)k); snd_Param((uint8_t)(k >> 8)); snd_Param((uint8_t)rate); snd_Param((uint8_t)(rate >> 8));
+            drv_cycles += snd_Call(2);
+            const int16_t *p = (const int16_t *)snd_ResultPtr();
+            for (int j = 0; j < k; j++) { float v = p[j] * DRV_GAIN; out[(i + j) * 2] += v; out[(i + j) * 2 + 1] += v; }
+            i += k;
+        }
+    drv_samples += (uint64_t)n;
     return out;
 }
+
+/* The driver: 1 if it runs; its load: ARM cycles per second of sound (an estimate, as the interpreter counts them) */
+int      empty32_DriverOn(void)   { return drv_on; }
+uint32_t empty32_DriverLoad(int rate) { return drv_samples ? (uint32_t)(drv_cycles * (uint64_t)rate / drv_samples) : 0; }
