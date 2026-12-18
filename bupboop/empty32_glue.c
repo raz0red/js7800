@@ -51,16 +51,39 @@ static void drv_queue(uint8_t cmd, uint8_t n)
     if (drv_qh - drv_qt >= DRV_Q) return;
     drv_q[drv_qh % DRV_Q].frame = drv_frame; drv_q[drv_qh % DRV_Q].cmd = cmd; drv_q[drv_qh % DRV_Q].n = n; drv_qh++;
 }
+static void d_param(uint8_t b); static uint32_t d_call(uint32_t cmd);
 static void drv_due(void)                       /* the commands due by now */
 {
     while (drv_qt != drv_qh && (double)drv_q[drv_qt % DRV_Q].frame <= drv_pf) {
         uint8_t c = drv_q[drv_qt % DRV_Q].cmd, n = drv_q[drv_qt % DRV_Q].n; drv_qt++;
-        if (c == 1) snd_Param(n);
-        drv_cycles += snd_Call(c);
+        if (c == 1) d_param(n);
+        drv_cycles += d_call(c);
     }
 }
+/* A driver this build has natively (as the real chip runs ARM code natively; interpreted here it is too slow for the
+ * browser's sound): the Williams board (wsnd.c, -DNATIVE), known by its image's end: "WSND", 1, its ROM's place */
+typedef struct { const uint8_t *rom; uint32_t rom_len; uint8_t *cpu_ram, *maria_ram; const uint8_t *param; uint32_t param_len;
+                 const uint8_t *window; uint32_t window_at, window_len; const uint8_t *result; } napi_t;
+void wsnd_entry(napi_t *api, int cmd); void wsnd_native_rom(const uint8_t *p);
+static napi_t   napi;
+static uint8_t  nparam[16];
+static int      native;
+static void     n_param(uint8_t b) { if (napi.param_len < sizeof nparam) nparam[napi.param_len++] = b; }
+static uint32_t n_call(uint32_t cmd) { wsnd_entry(&napi, (int)cmd); napi.param_len = 0; return 0; }
 static void drv_install(void)
 {
+    native = 0;
+    if (drv_len >= 32 && !memcmp(drv + drv_len - 12, "WSND", 4) && drv[drv_len - 8] == 1) {
+        uint32_t at = drv[drv_len - 4] | drv[drv_len - 3] << 8 | (uint32_t)drv[drv_len - 2] << 16 | (uint32_t)drv[drv_len - 1] << 24;
+        if (at + 4096 <= drv_len) {
+            wsnd_native_rom(drv + at);
+            memset(&napi, 0, sizeof napi); napi.param = nparam;
+            native = drv_on = 1;
+            n_call(3);
+            drv_cycles = drv_samples = 0;
+            return;
+        }
+    }
     uint8_t *r = snd_Rom(drv_len);
     if (!r) return;
     memcpy(r, drv, drv_len);
@@ -68,6 +91,9 @@ static void drv_install(void)
     if (drv_on) snd_Call(3);
     drv_cycles = drv_samples = 0;
 }
+static void     d_param(uint8_t b) { if (native) n_param(b); else snd_Param(b); }
+static uint32_t d_call(uint32_t cmd) { return native ? n_call(cmd) : snd_Call(cmd); }
+static const uint8_t *d_result(void) { return native ? napi.result : snd_ResultPtr(); }
 
 static uint8_t  meter_ch;
 static int      packed, lits, need, copy;       /* unpacking a song */
@@ -261,9 +287,9 @@ float *empty32_Render(int n, int rate)
                 int m = left < 1 ? 1 : (int)(left + 0.999);
                 if (m < k) k = m;
             }
-            snd_Param((uint8_t)k); snd_Param((uint8_t)(k >> 8)); snd_Param((uint8_t)rate); snd_Param((uint8_t)(rate >> 8));
-            drv_cycles += snd_Call(2);
-            const int16_t *p = (const int16_t *)snd_ResultPtr();
+            d_param((uint8_t)k); d_param((uint8_t)(k >> 8)); d_param((uint8_t)rate); d_param((uint8_t)(rate >> 8));
+            drv_cycles += d_call(2);
+            const int16_t *p = (const int16_t *)d_result();
             for (int j = 0; j < k; j++) { float v = p[j] * DRV_GAIN; out[(i + j) * 2] += v; out[(i + j) * 2 + 1] += v; }
             i += k;
             drv_pf += k * per;

@@ -22,6 +22,8 @@ for f in $E/src/engine/*.c $E/src/mt32/*.c $E/src/gs/*.c empty32_glue.c; do
 done
 emcc -std=gnu99 -O2 $INC -Dfopen=empty32_fopen -c $E/src/platform/common/bankfile.c -o $O/e_bankfile.o
 emcc -std=gnu99 -O3 -c arm7800.c -o $O/arm7800.o
+# (the Williams board driver, natively: wsnd.c with -DNATIVE; its ROM comes with the uploaded driver)
+emcc -std=gnu99 -O3 -DNATIVE -c wsnd.c -o $O/wsnd.o
 # (the sound chip's driver: a second copy of the same ARM, snd_*)
 emcc -std=gnu99 -O3 -Darm_Rom=snd_Rom -Darm_CpuRam=snd_CpuRam -Darm_MariaRam=snd_MariaRam -Darm_Insns=snd_Insns -Darm_Bad=snd_Bad -Darm_Param=snd_Param -Darm_Window=snd_Window -Darm_WindowAt=snd_WindowAt -Darm_WindowLen=snd_WindowLen -Darm_Result=snd_Result -Darm_Start=snd_Start -Darm_Call=snd_Call -Darm_ResultPtr=snd_ResultPtr -c arm7800.c -o $O/sndarm.o
 for f in coretone/*.c BupChip.c; do emcc -c $f -o $O/b_$(basename $f .c).o; done
