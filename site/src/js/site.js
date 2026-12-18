@@ -60,6 +60,11 @@ var loadingMessageId = null;
 var loadMessageTimeout = 750;
 var onEmulationStartedCb = null;
 
+// A cart from this site: always asked again (GitHub Pages lets a browser keep a file 10 minutes: a new build would not show)
+function noStale(xhr, u) {
+  if (u.indexOf("://") === -1 || u.indexOf(window.location.origin + "/") === 0) xhr.setRequestHeader("Cache-Control", "no-cache");
+}
+
 function loadFromUrl(url, fromSelect) {
   var urlLower = url.toLowerCase();
   var forceList = (
@@ -80,6 +85,7 @@ function loadFromUrl(url, fromSelect) {
     } else {
       var xhr = new XMLHttpRequest();
       xhr.open('GET', url2);
+      noStale(xhr, url2);
       xhr.responseType = 'blob';
       xhr.onload = function () {
         try {
@@ -105,7 +111,9 @@ function loadFromUrl(url, fromSelect) {
   }
 
   var xhr = new XMLHttpRequest();
-  xhr.open('GET', Util.addRomUrlPrefix(url));
+  var url1 = Util.addRomUrlPrefix(url);
+  xhr.open('GET', url1);
+  noStale(xhr, url1);
   xhr.responseType = 'blob';
   xhr.onload = function () {
     try {
