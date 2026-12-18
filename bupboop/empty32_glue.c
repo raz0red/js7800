@@ -301,4 +301,9 @@ float *empty32_Render(int n, int rate)
 
 /* The driver: 1 if it runs; its load: ARM cycles per second of sound (an estimate, as the interpreter counts them) */
 int      empty32_DriverOn(void)   { return drv_on; }
+#ifndef BUILD_STAMP
+#define BUILD_STAMP 0
+#endif
+/* when this wasm was built: YYMMDDhhmm, UTC (build.sh) */
+uint32_t empty32_Build(void) { return BUILD_STAMP; }
 uint32_t empty32_DriverLoad(int rate) { return drv_samples ? (uint32_t)(drv_cycles * (uint64_t)rate / drv_samples) : 0; }

@@ -155,7 +155,18 @@ function createFullscreenSelect() {
 
 // Request parameters (cart must be the last one: its value runs to the end of the URL)
 //   twinstick=1  force twin stick (dual analog) mode, as the "Force twin stick" setting
+// The header: the page's build and the sound chip's (UTC, YYMMDD.hhmm), so which build a machine runs is plain to see
+function showBuild() {
+  var el = document.querySelector('.header__label');
+  if (!el) return;
+  var chip = '', n = window.Module && window.Module._empty32_Build ? (window.Module._empty32_Build() >>> 0) : 0;
+  if (n) { var t = String(n); chip = ' · chip ' + t.slice(0, 6) + '.' + t.slice(6); }
+  el.textContent = 'JS7800 by raz0red · page ' + __SITE_BUILD__ + chip;
+}
+
 function handleRequestParameters() {
+  var tb = 0, wb = function () { if (window.Module && window.Module.calledRun) showBuild(); else if (++tb < 200) setTimeout(wb, 50); };
+  wb();
   var main = js7800.Main;
 
   var twin = (getRequestParameter("twinstick") || "").toLowerCase();

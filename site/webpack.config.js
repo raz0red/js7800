@@ -1,6 +1,9 @@
 const TerserPlugin = require('terser-webpack-plugin');
 const path = require('path');
 const fs = require('fs');
+const webpack = require('webpack');
+const d = new Date(), p = (v) => String(v).padStart(2, '0');
+const SITE_BUILD = `${p(d.getUTCFullYear() % 100)}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}.${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
 
 module.exports = {
   entry: {
@@ -55,6 +58,7 @@ module.exports = {
     port: 8000
   },
   plugins: [
+    new webpack.DefinePlugin({ __SITE_BUILD__: JSON.stringify(SITE_BUILD) }),
     {
       apply: compiler => {
         compiler.hooks.afterEmit.tap('AfterEmitPlugin', () => {
