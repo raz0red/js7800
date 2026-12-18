@@ -172,7 +172,8 @@ function handleRequestParameters() {
     var go = function () {
       if (!(window.Module && window.Module.calledRun) && ++tries <= 200) { setTimeout(go, 50); return; }
       if (window.js7800AudioRunning && !window.js7800AudioRunning()) {
-        if (msg === null) msg = showMessage("Click or press a key to start");
+        // shown again each half second: another message (the cart list loading) can take its place
+        if (msg === null || (++tries % 10) == 0) msg = showMessage("Click or press a key to start");
         setTimeout(go, 50);
         return;
       }

@@ -183,8 +183,8 @@ function sound_Store() {
   }
 
   if (!sound_muted) {
-    store_sound_callback(sample, (ym ? ymBuffer : null), length,
-      Empty32.IsEnabled() ? Empty32.Render(length, prosystem_sampleRate) : null);
+    // (the EMPTY-32 is mixed in by the sound card's callback, web/audio.js)
+    store_sound_callback(sample, (ym ? ymBuffer : null), length, null);
   }
 
   return true;

@@ -1,5 +1,6 @@
 import * as Sound from "../prosystem/Sound.js"
 import * as Events from "../events.js"
+import * as Empty32 from "../prosystem/Empty32.js"
 
 var SOUNDBUFSIZE = 8192 << 1;
 var DEFAULT_SAMPLE_RATE = 31440; // match default rate to NTSC
@@ -24,8 +25,16 @@ var mixhead = 0;
 var mixtail = 0;
 var lastSample = 0;
 var lastSampleR = 0;
+// when the emulator last gave sound (the EMPTY-32 stops with it: pause, hidden tab, mute)
+var lastStore = 0;
 
 function storeSound(sample, ym, length, stereo) {
+  lastStore = Date.now();
+  // sound not started (no click yet): the EMPTY-32 still moves on with the frames, so a game waiting for its song
+  // to end is not held up
+  if (Empty32.IsEnabled() && !(audioCtx && audioCtx.state === "running")) {
+    Empty32.Render(length, audioCtx ? audioCtx.sampleRate : DEFAULT_SAMPLE_RATE);
+  }
   for (var i = 0; i < length; i++) {
 
     var mono = ym ? (((sample[i]/255) + (ym[i]/128)) / 2) : (sample[i]/255);
@@ -84,6 +93,15 @@ function init() {
       }
       lastSample = dst[len - 1];
       lastSampleR = dstR[len - 1];
+      // The EMPTY-32 plays by the sound card's clock, not the emulator's frames: its music keeps its tempo when
+      // frames come late or in bursts (rendered a frame at a time, those gaps and trims slowed or rushed it)
+      if (Empty32.IsEnabled() && (Date.now() - lastStore) < 250) {
+        var syn = Empty32.Render(len, audioCtx.sampleRate);
+        for (var i = 0; i < len; i++) {
+          dst[i] += syn[i << 1] * EMPTY32_GAIN;
+          dstR[i] += syn[(i << 1) + 1] * EMPTY32_GAIN;
+        }
+      }
     }
     audioNode.connect(audioCtx.destination);
     var resumeFunc =    
