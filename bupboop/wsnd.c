@@ -9,6 +9,8 @@
  *   2  render (parameters: samples, rate; 16 bits each, low byte first): the DAC, averaged over each sample, without its
  *      DC (the board's output is AC coupled), as 16-bit samples; the result points at them
  *   3  reset: quiet
+ *   (sound n with bit 7 set: run n & $7F, a sequence of sounds the board itself sends at their own times, to the cycle,
+ *   as the arcade's main board sent them: after the ROM, tools/drvbuild.mjs; another sound meanwhile goes on as well)
  * Integer only, Thumb (ARMv6-M). Built by tools/drvbuild.mjs; its image ends with "WSND", 1, the ROM's place in it: an
  * emulator may run its own build of this file (-DNATIVE) on that ROM, as the real chip runs the ARM code natively. */
 #include <stdint.h>
@@ -19,7 +21,7 @@ void wsnd_native_rom(const u8 *p) { ROM = p; }
 #define entry wsnd_entry
 #define ENTRY
 #else
-#include "wsnd_rom.h"                   /* ROM[4096] */
+#include "wsnd_rom.h"                   /* ROM[4096], then the runs */
 #define ENTRY __attribute__((section(".entry")))
 #endif
 
@@ -44,6 +46,8 @@ static u8 ready;
 static u32 recip[64];                   /* 65536 / k */
 static s32 hp_c;                        /* the high-pass: 65536 - k */
 static u32 per, per_rate;               /* cycles a sample (16.16), at this rate */
+static const u8 *rq;                    /* the run playing: its next step (0: none) */
+static s32 rq_wait;                     /* cycles till that step */
 
 /* (no division in this core: shift and subtract, at set-up only) */
 static u32 udiv(u32 n, u32 d)
@@ -265,15 +269,32 @@ static void reset(void)
     run(CLOCK / 4, 0);                  /* (the board settles: a quarter second) */
     frac = over = 0; hp_y = 0; hp_x = (s32)dacv << 8;
     for (u32 i = 1; i < 64; i++) recip[i] = udiv(65536, i);
-    per_rate = 0;
+    per_rate = 0; rq = 0;
 }
 static void command(u8 lines) { inb = lines | 0xc0; set_cb1((lines & 0x3f) != 0x3f); }
+static void sound(u8 n) { command(0x3f); run(100, 0); command((u8)(~n & 0x3f)); }
+static void run_start(u32 id)
+{
+    const u8 *r = ROM + 4096;
+    if (id >= r[0]) return;
+    rq = r + (r[1 + 2 * id] | r[2 + 2 * id] << 8); rq_wait = (s32)(rq[0] | rq[1] << 8) << 4;
+}
+/* the run's steps due in the next c cycles: their sounds (at the start of the sample they fall in) */
+static void run_steps(u32 c)
+{
+    while (rq && rq_wait <= (s32)c) {
+        if (rq[2] == 0xff) { rq = 0; return; }
+        sound(rq[2]); rq += 3;
+        rq_wait += (s32)(rq[0] | rq[1] << 8) << 4;
+    }
+    if (rq) rq_wait -= (s32)c;
+}
 
 void ENTRY entry(api_t *api, int cmd)
 {
     if (!ready || cmd == 3) { ready = 1; reset(); if (cmd == 3) return; }
     const u8 *q = api->param;
-    if (cmd == 1) { if (api->param_len < 1) return; command(0x3f); run(100, 0); command((u8)(~q[0] & 0x3f)); return; }
+    if (cmd == 1) { if (api->param_len < 1) return; if (q[0] & 0x80) run_start(q[0] & 0x7f); else sound(q[0]); return; }
     if (cmd != 2 || api->param_len < 4) return;
     u32 n = q[0] | q[1] << 8, rate = q[2] | q[3] << 8;
     if (n > NOUT) n = NOUT;
@@ -285,6 +306,7 @@ void ENTRY entry(api_t *api, int cmd)
         frac += per;
         u32 cyc = frac >> 16, sum = 0, ran = 0;
         frac &= 0xffff;
+        if (rq) run_steps(cyc);
         if (cyc > over) { ran = run(cyc - over, &sum); over = over + ran - cyc; } else over -= cyc;
         s32 x = ran && ran < 64 ? (s32)((sum * recip[ran]) >> 8) : (s32)dacv << 8;     /* the DAC, 8.8 */
         s32 t = hp_y + x - hp_x;
