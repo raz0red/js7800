@@ -12,6 +12,7 @@ import * as Riot from "./prosystem/Riot.js"
 import * as ControlsBar from "./web/cbar.js"
 import * as Events from "./events.js"
 import * as Region from "./prosystem/Region.js"
+import * as Pantheon from "./pantheon.js"
 
 import 'fullscreen-api-polyfill'
 
@@ -218,15 +219,22 @@ function startEmu(cart, isRestart) {
 
 function restart() {
   if (currentCart) {
-    startEmulation(currentCart, true);
+    // (a Pantheon game restarts from power-on: its intro again)
+    startEmulation(Pantheon.isBooting() ? Pantheon.game() : currentGame || currentCart, true);
   }
 }
+var currentGame = null;
+Pantheon.setHandover(function (cart) { startEmulation(cart, false); });
 
 var hideTitleCb = null;
 function startEmulation(cart, isRestart) {
   if (starting) {
     return;
   }
+
+  // A Pantheon game: the cart's intro first (its firmware's start-up), then the game (pantheon.js)
+  if (!Pantheon.isBooting()) currentGame = cart;
+  cart = Pantheon.choose(cart);
 
   // Mark that emulation is starting
   starting = true;

@@ -1,4 +1,8 @@
 *.o
 bupboop.js
 bupboop.wasm
-rom
+romdist
+builtin/
+*.before_*.c
+p64/
+build_p64.sh

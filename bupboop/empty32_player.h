@@ -18,6 +18,13 @@ static song_pos_t sp, sp_loop;
 static uint32_t   n_tracks, division;
 static int        playing, paused, looping, has_loop, settle, player_vol = 127;
 
+/* the player's MIDI goes to the synth as the game's does: queued, at MIDI cable speed (3.125 bytes a ms), as a
+ * sequencer drives a sound module. (Handed over all at once, a dense passage stalled the synth's voice allocation.) */
+static void player_out(const uint8_t *m, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) { if (fifo_head - fifo_tail < FIFO_SIZE) fifo[fifo_head++ & (FIFO_SIZE - 1)] = m[i]; else dropped++; }
+}
+
 static uint32_t be(uint32_t p, int n) { uint32_t v = 0; while (n--) v = v << 8 | song[p++]; return v; }
 
 static uint32_t vlq(track_t *t)
@@ -33,6 +40,7 @@ static uint32_t vlq(track_t *t)
 
 static void all_off(void)
 {
+    fifo_tail = fifo_head;                                  /* (what was queued for the synth: dropped) */
     for (int c = 0; c < 16; c++) {
         uint8_t m[3] = { (uint8_t)(0xB0 | c), 120, 0 };     /* all sound off */
         la_midi_event(m, 3);
@@ -63,7 +71,7 @@ static int player_start(int loop)
         p += 8 + len;
     }
     if (!n_tracks) return 0;
-    for (uint32_t i = 0; i < sizeof gm_on; i++) la_midi_byte(gm_on[i]);
+    player_out(gm_on, sizeof gm_on);
     settle = 80;                                            /* ms */
     looping = loop;
     playing = 1;
@@ -87,8 +95,8 @@ static int track_event(track_t *t)
     } else if (s == 0xF0 || s == 0xF7) {
         uint32_t len = vlq(t);
         if (len > t->end - t->pos) len = t->end - t->pos;
-        if (s == 0xF0) la_midi_byte(0xF0);
-        for (uint32_t i = 0; i < len; i++) la_midi_byte(song[t->pos + i]);
+        if (s == 0xF0) { static const uint8_t f0 = 0xF0; player_out(&f0, 1); }
+        player_out(song + t->pos, len);
         t->pos += len;
     } else if (s >= 0x80 && s < 0xF0) {
         uint32_t n = (s & 0xE0) == 0xC0 ? 1 : 2;
@@ -97,7 +105,7 @@ static int track_event(track_t *t)
         t->run = s;
         t->pos += n;
         if ((s & 0xF0) == 0xB0 && m[1] == 111) mark = 1;
-        else la_midi_event(m, n + 1);
+        else player_out(m, n + 1);
     } else {                                                /* damaged file */
         t->done = 1;
         return 0;

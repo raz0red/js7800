@@ -23,10 +23,13 @@ for f in $E/src/engine/*.c $E/src/mt32/*.c $E/src/gs/*.c empty32_glue.c; do
 done
 emcc -std=gnu99 -O2 $INC -Dfopen=empty32_fopen -c $E/src/platform/common/bankfile.c -o $O/e_bankfile.o
 emcc -std=gnu99 -O3 -c arm7800.c -o $O/arm7800.o
-# (the Williams board driver, natively: wsnd.c with -DNATIVE; its ROM comes with the uploaded driver)
-emcc -std=gnu99 -O3 -DNATIVE -c wsnd.c -o $O/wsnd.o
-# (the sound chip's driver: a second copy of the same ARM, snd_*)
-emcc -std=gnu99 -O3 -Darm_Rom=snd_Rom -Darm_CpuRam=snd_CpuRam -Darm_MariaRam=snd_MariaRam -Darm_Insns=snd_Insns -Darm_Bad=snd_Bad -Darm_Param=snd_Param -Darm_Window=snd_Window -Darm_WindowAt=snd_WindowAt -Darm_WindowLen=snd_WindowLen -Darm_Result=snd_Result -Darm_Start=snd_Start -Darm_Call=snd_Call -Darm_ResultPtr=snd_ResultPtr -c arm7800.c -o $O/sndarm.o
+# (the AtariVox speech driver: Andrew Davie's SpeakJet library, MIT, run natively for the chip's M33 build of it)
+emcc -std=gnu99 -O3 -c speakjet/speakjet.c -o $O/speakjet.o
+# (the sound chip's driver slots: a copy of the same ARM for each, snd_ snd1_ snd2_ snd3_)
+for P in snd_ snd1_ snd2_ snd3_; do
+  D=""; for F in Rom CpuRam MariaRam Insns Bad Param Window WindowAt WindowLen Result Start Call ResultPtr; do D="$D -Darm_$F=$P$F"; done
+  emcc -std=gnu99 -O3 $D -c arm7800.c -o $O/${P}arm.o
+done
 for f in coretone/*.c BupChip.c; do emcc -c $f -o $O/b_$(basename $f .c).o; done
 
 emcc -O2 $O/*.o -o bupboop.js -s EXPORTED_FUNCTIONS="['_malloc','_free',\

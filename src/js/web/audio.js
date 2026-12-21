@@ -8,8 +8,8 @@ var DEFAULT_SAMPLE_RATE = 31440; // match default rate to NTSC
 // difference lets the queue grow until it holds the whole ring (~0.5s late,
 // then garbled when the head laps the tail). Cap the queued samples.
 var NODE_SIZE = 4096;    // (85 ms a block: a slow frame on the main thread, e.g. a new wave with the cart's ARM busy, no longer leaves the card with nothing to play; was 2048)
-var MAX_QUEUED = NODE_SIZE * 3;
-var TRIM_TO = NODE_SIZE * 2;
+var MAX_QUEUED = NODE_SIZE * 4;    // (room for a catch-up burst after slow frames: dropping it was the "tiny stutter"; was 3)
+var TRIM_TO = NODE_SIZE * 3;
 
 /** The audio context */
 var audioCtx = null;
@@ -30,11 +30,10 @@ var lastStore = 0;
 
 function storeSound(sample, ym, length, stereo) {
   lastStore = Date.now();
-  // sound not started (no click yet): the EMPTY-32 still moves on with the frames, so a game waiting for its song
-  // to end is not held up
-  if (Empty32.IsEnabled() && !(audioCtx && audioCtx.state === "running")) {
-    Empty32.Render(length, audioCtx ? audioCtx.sampleRate : DEFAULT_SAMPLE_RATE);
-  }
+  // The EMPTY-32 is made with the frames, in the game's time, as the TIA is: a game sends its songs to it a frame at a
+  // time (a chip driver's register writes, the synth's MIDI), so on the sound card's own clock the tempo wandered with
+  // the emulator's pacing (it was on that clock for songs held in the chip; those keep the game's time now too)
+  if (Empty32.IsEnabled()) stereo = Empty32.Render(length, audioCtx ? audioCtx.sampleRate : DEFAULT_SAMPLE_RATE);
   for (var i = 0; i < length; i++) {
 
     var mono = ym ? (((sample[i]/255) + (ym[i]/128)) / 2) : (sample[i]/255);
@@ -93,15 +92,6 @@ function init() {
       }
       lastSample = dst[len - 1];
       lastSampleR = dstR[len - 1];
-      // The EMPTY-32 plays by the sound card's clock, not the emulator's frames: its music keeps its tempo when
-      // frames come late or in bursts (rendered a frame at a time, those gaps and trims slowed or rushed it)
-      if (Empty32.IsEnabled() && (Date.now() - lastStore) < 250) {
-        var syn = Empty32.Render(len, audioCtx.sampleRate);
-        for (var i = 0; i < len; i++) {
-          dst[i] += syn[i << 1] * EMPTY32_GAIN;
-          dstR[i] += syn[(i << 1) + 1] * EMPTY32_GAIN;
-        }
-      }
     }
     audioNode.connect(audioCtx.destination);
     var resumeFunc =    

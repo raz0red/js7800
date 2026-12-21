@@ -19,6 +19,7 @@
 
 import * as Cartridge from "./Cartridge.js"
 import * as Events from "../events.js"
+import * as ProSystem from "./ProSystem.js"
 
 var DATA = 0x0410;
 var STATUS = 0x0411;
@@ -53,7 +54,7 @@ function Read(address) {
 
 function Write(address, data) {
   switch (address) {
-    case DATA: window.Module._empty32_Write(data); break;
+    case DATA: catchUp(); window.Module._empty32_Write(data); break;   // (the synth gets it at this moment of the frame)
     case COMMAND: window.Module._empty32_Command(data); break;
     case SONG: window.Module._empty32_Data(data); break;
   }
@@ -64,10 +65,38 @@ function Frame() {
   if (enabled && window.Module._empty32_Frame) window.Module._empty32_Frame();
 }
 
+// The synth's sound is made once a frame (Render, from Sound.Store at the frame's end). A MIDI byte the game writes
+// mid-frame must reach it at that moment, not at the next Render: so before it goes in, the sound up to the current
+// line is made (catchUp) and kept, and Render makes only the rest. Without this, a frame's bytes written across the
+// frame's end (the 6502 streams in the vertical blank) were split a whole frame apart: chords came out strummed.
+var made = null, madeN = 0, lastLen = 0, lastRate = 0;
+function piece(n) {
+  var ptr = window.Module._empty32_Render(n, lastRate);
+  return new Float32Array(window.Module.HEAPU8.buffer, ptr, n << 1).slice(0);
+}
+function catchUp() {
+  if (!enabled || !lastLen || !lastRate) return;
+  var lines = Cartridge.GetRegion() == 1 ? 312 : 262;
+  var target = Math.floor(lastLen * (ProSystem.GetMariaScanline() - 1) / lines);
+  if (target > lastLen) target = lastLen;
+  if (target <= madeN) return;
+  var p = piece(target - madeN);
+  if (!made) made = new Float32Array(lastLen << 1);
+  made.set(p, madeN << 1); madeN = target;
+}
 // Interleaved stereo floats (-1..1)
 function Render(length, rate) {
-  var ptr = window.Module._empty32_Render(length, rate);
-  return new Float32Array(window.Module.HEAPU8.buffer, ptr, length << 1);
+  lastRate = rate;
+  if (!madeN) {
+    lastLen = length;
+    var ptr = window.Module._empty32_Render(length, rate);
+    return new Float32Array(window.Module.HEAPU8.buffer, ptr, length << 1);
+  }
+  var n = madeN < length ? madeN : length, out = new Float32Array(length << 1);
+  out.set(made.subarray(0, n << 1));
+  if (n < length) out.set(piece(length - n), n << 1);
+  made = null; madeN = 0; lastLen = length;
+  return out;
 }
 
 // Another cart without the device must not keep the old one's sound

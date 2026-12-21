@@ -34,6 +34,7 @@ static uint8_t *rom;
 static uint32_t rom_len, entry, params, bad;
 static uint64_t insns, cycles;
 static uint32_t tag[2][1024]; static uint8_t lru[1024];
+static void mod_reset(void);              /* (the modules: below) */
 
 uint8_t *arm_Rom(uint32_t len) { free(rom); rom = malloc(len + 8); rom_len = rom ? len : 0; return rom; }
 uint8_t *arm_CpuRam(void)      { return ram + (CPU_RAM - RAM_AT); }
@@ -62,7 +63,7 @@ uint32_t arm_Result(void)
 
 int arm_Start(void)
 {
-    entry = 0; params = 0; bad = 0;
+    entry = 0; params = 0; bad = 0; mod_reset();
     memset(ram, 0, sizeof ram);
     for (uint32_t at = 0; at + 64 < rom_len; at += 16384) {
         if (memcmp(rom + at, "ARM7800", 8)) continue;
@@ -96,14 +97,14 @@ static inline uint32_t r16(uint32_t a) { uint8_t *p = at(a, 2); return p[0] | p[
 static inline uint8_t *wr(uint32_t a)  { uint32_t o = a - RAM_AT; if (o < RAM_SIZE) return ram + o; bad++; return ram + RAM_SIZE; }
 
 /* Call the program; returns the cycles it took (0: nothing to run) */
-uint32_t arm_Call(uint32_t cmd)
+static uint32_t call_entry(uint32_t ep, uint32_t cmd)
 {
-    if (!entry) return 0;
+    if (!ep) return 0;
     uint32_t r[16] = { 0 }, pc, nz = 1, c = 0, v = 0;      /* nz: N and Z from the last result */
     if (cmd < 0x80) { set(API + 20, params); params = result = 0; }
     insns = cycles = 0;
     r[0] = API; r[1] = cmd; r[13] = RAM_AT + RAM_SIZE; r[14] = STOP | 1;
-    pc = entry & ~1u;
+    pc = ep & ~1u;
 #define NZ(x)      (nz = (x))
 #define ADD(a, b, k) ({ uint32_t a_ = (a), b_ = (b); uint64_t s_ = (uint64_t)a_ + b_ + (k); uint32_t q_ = (uint32_t)s_; c = (uint32_t)(s_ >> 32); v = (~(a_ ^ b_) & (a_ ^ q_)) >> 31; n_ = 0; NZ(q_); q_; })
 #define SUB(a, b)  ADD(a, ~(uint32_t)(b), 1)
@@ -227,6 +228,91 @@ uint32_t arm_Call(uint32_t cmd)
         }
     }
     return cycles ? (uint32_t)cycles : 1;
+}
+
+/* Modules: code the game loads from its own ROM, and unloads, while it runs (as the sound chip's driver slots, the same
+ * image and trailer: shooter_arm tools/reloc.mjs). The main program stays; up to MOD_N modules more, in the module RAM
+ * (MOD_POOL bytes from MOD_AT), each wherever it fits, moved there by its relocations. Its own commands:
+ *   $70 bank, m   load the module at the start of 16K bank 'bank' of the ROM into module slot m, then call it with 3 (reset)
+ *   $71 m         unload slot m: no more calls; its RAM zeroed; Maria's window dropped if it was the module's
+ *   $72 m         the commands from now on go to module m ($FF: the main program)
+ * Their result: status (0 done, 1 no room, 2 no module there, 3 bad slot), the module's size in K (its image and RAM),
+ * its relocations (16 bits), the cycles the load took (32 bits: copying, patching, clearing; as the chip would). */
+#define MOD_N    4
+#define MOD_AT   (RAM_AT + 0x40000u)
+#define MOD_POOL 0x38000u                        /* (224K: up to $20078000; the stack above it) */
+static struct { uint32_t base, span, entry; } mods[MOD_N];
+static int      target = -1;
+static uint8_t  mres[12];
+#define MRES     (RAM_AT + 0x9F00u)              /* (the result, where the caller reads it) */
+static void mod_reset(void) { memset(mods, 0, sizeof mods); target = -1; }
+
+static uint32_t mod_alloc(int m, uint32_t need)
+{
+    need = (need + 255) & ~255u;
+    for (uint32_t at = MOD_AT; at + need <= MOD_AT + MOD_POOL; ) {
+        uint32_t next = at;
+        for (int i = 0; i < MOD_N; i++)
+            if (i != m && mods[i].entry && mods[i].base < at + need && at < mods[i].base + mods[i].span && mods[i].base + mods[i].span > next)
+                next = mods[i].base + mods[i].span;
+        if (next == at) return at;
+        at = next;
+    }
+    return 0;
+}
+static uint32_t mod_unload(int m)
+{
+    if (!mods[m].entry) return 0;
+    if (word(ram + 24) >= mods[m].base && word(ram + 24) < mods[m].base + mods[m].span) set(API + 24, 0);   /* (its window) */
+    memset(ram + (mods[m].base - RAM_AT), 0, mods[m].span);
+    uint32_t c = mods[m].span / 4;                   /* (zeroing: a word a cycle) */
+    mods[m].entry = 0;
+    if (target == m) target = -1;
+    return c;
+}
+static uint32_t mod_load(int m, uint32_t bank, uint32_t *nrel_out, uint32_t *k_out)
+{
+    uint32_t at = bank * 16384u, c = mod_unload(m);
+    if (at + 64 > rom_len || memcmp(rom + at, "ARM7800", 8)) { mres[0] = 2; return c; }
+    uint32_t load = word(rom + at + 8), size = word(rom + at + 12), ep = word(rom + at + 16);
+    if (at + 20 + size > rom_len || size < 16 || memcmp(rom + at + 20 + size - 4, "DRV1", 4)) { mres[0] = 2; return c; }
+    const uint8_t *p = rom + at + 20;
+    uint32_t n = word(p + size - 16), need = word(p + size - 12), prog = size - n * 4 - 16;
+    if (n * 4 + 16 > size) { mres[0] = 2; return c; }
+    uint32_t base = mod_alloc(m, prog + need);
+    if (!base) { mres[0] = 1; return c; }
+    uint8_t *d = ram + (base - RAM_AT);
+    memcpy(d, p, prog);
+    memset(d + prog, 0, need);
+    uint32_t delta = base - load;
+    for (uint32_t i = 0; i < n; i++) {               /* (moved: every address word of its own) */
+        uint32_t o = word(p + prog + i * 4);
+        if (o + 4 <= prog) { uint32_t w = word(d + o) + delta; memcpy(d + o, &w, 4); }
+    }
+    mods[m].base = base; mods[m].span = (prog + need + 255) & ~255u; mods[m].entry = ep + delta;
+    *nrel_out = n; *k_out = (prog + need + 1023) / 1024;
+    mres[0] = 0;
+    return c + prog / 4 * 2 + n * 4 + need / 4;      /* (copying from flash, patching, clearing) */
+}
+
+uint32_t arm_Call(uint32_t cmd)
+{
+    if (cmd >= 0x70 && cmd <= 0x72) {
+        const uint8_t *q = ram + (PARAM - RAM_AT);
+        uint32_t n = params, c = 0, nrel = 0, k = 0;
+        params = result = 0;
+        memset(mres, 0, sizeof mres);
+        if (cmd == 0x70) { if (n < 2 || q[1] >= MOD_N) mres[0] = 3; else c = mod_load(q[1], q[0], &nrel, &k); }
+        else if (cmd == 0x71) { if (n < 1 || q[0] >= MOD_N) mres[0] = 3; else c = mod_unload(q[0]); }
+        else { if (n < 1 || (q[0] >= MOD_N && q[0] != 0xFF)) mres[0] = 3; else target = q[0] == 0xFF ? -1 : q[0]; }
+        mres[1] = (uint8_t)k; mres[2] = (uint8_t)nrel; mres[3] = (uint8_t)(nrel >> 8);
+        mres[4] = (uint8_t)c; mres[5] = (uint8_t)(c >> 8); mres[6] = (uint8_t)(c >> 16); mres[7] = (uint8_t)(c >> 24);
+        memcpy(ram + (MRES - RAM_AT), mres, sizeof mres); set(API + 36, MRES);
+        if (cmd == 0x70 && mres[0] == 0) { uint32_t t = target; target = q[1]; c += call_entry(mods[q[1]].entry, 3); target = (int)t; }
+        insns = 0; cycles = c;
+        return c ? c : 1;
+    }
+    return call_entry(target >= 0 && mods[target].entry ? mods[target].entry : entry, cmd);
 }
 
 /* The results' place (for a caller in this module: the sound chip's driver) */

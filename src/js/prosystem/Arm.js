@@ -68,6 +68,7 @@ function ReadWindow(address) { return window.Module.HEAPU8[win + address - winAt
 function Read(address) { return address == 0x0414 ? window.Module._arm_Result() : busy() ? 0x80 : 0; }
 function Write(address, data) {
   if (address == 0x0414) window.Module._arm_Param(data);
+  else if (data == 0x7B) Events.fireEvent("pantheonHandover", null);   // (the intro's end: start the game; pantheon.js)
   else call(data);
 }
 
